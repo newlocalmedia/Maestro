@@ -9,7 +9,7 @@ import { test, expect } from './fixtures';
  * changes, and Reset must bring core's own markup back, not the old font
  * glyph. A Dashicon core draws as SVG previews as that SVG, in the menu and
  * in the picker (#287). On WordPress before 7.2 there is no inline <svg> to test, so these
- * specs skip; CI runs them in the "WordPress next" job.
+ * specs skip. CI runs them on the 7.2 pin in .wp-env.json and on trunk.
  *
  * Dev note: https://make.wordpress.org/core/2026/11/05/svg-icons-in-the-admin-bar-and-menu-in-wordpress-7-2/
  */
