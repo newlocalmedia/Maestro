@@ -150,6 +150,9 @@ test( 'a file exported from a different real site adapts to the destination', as
 		await expect( page.locator( '.maestro-transfer-result' ) ).toContainText( 'source_client' );
 		await page.getByRole( 'button', { name: 'Import configuration', exact: true } ).click();
 		await expect( page.locator( '#menu-posts .wp-menu-name' ) ).toContainText( 'Client articles' );
+		// The import reloads the page. The menu renders early, but maestroData is
+		// printed in the footer, so wait for it before reading the stored config.
+		await page.waitForFunction( () => ( window as any ).maestroData );
 		const stored = await page.evaluate( async () => {
 			const d = ( window as any ).maestroData;
 			return ( await ( await fetch( d.restUrl, { headers: { 'X-WP-Nonce': d.nonce } } ) ).json() ).config;
