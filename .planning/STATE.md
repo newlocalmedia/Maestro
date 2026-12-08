@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.11
 milestone_name: Acceptance & Polish
 status: release_prep
-stopped_at: "v1.11.1 release PR open 2026-11-17 (iPad fixes #279, count badges #284, WP 7.2 SVG icons #286; Tested up to 7.2). Awaits merge and Dan's v1.11.1 tag. Dan's hardware script skipped (no iPad), recorded in milestones/v1.11-ACCEPTANCE.md."
-last_updated: "2026-11-17T23:59:00.000Z"
-last_activity: "2026-11-17 — v1.11.1 release prep."
+stopped_at: "v1.11.3 release PR open 2026-12-02 to ship 1.11.2 (never deployed) plus the #308 listing copy. Awaits merge, Dan's v1.11.3 tag and his deploy approval."
+last_updated: "2026-12-02T06:50:00.000Z"
+last_activity: "2026-12-02 — v1.11.3 release prep."
 progress:
   total_phases: 3
   completed_phases: 0
@@ -23,6 +23,22 @@ v1.10.0 shipped to WordPress.org on 2026-10-27 (tag on `46bce57`). Dan chose
 phases and prep for his iPad, touch and VoiceOver passes. Plan:
 [milestones/v1.11-ROADMAP.md](milestones/v1.11-ROADMAP.md). #261 stays a
 separate prototype; #167/#168 stay watch-only.
+
+**Release prep — 1.11.3 (2026-12-02).** 1.11.1 and 1.11.2 never reached
+WordPress.org. `v1.11.1` was never tagged. The `v1.11.2` tag built the zip and
+GitHub Release, but its deploy job waited on the `wordpress-org` environment and
+was cancelled unapproved on 2026-11-30, so SVN still holds 1.11.0. The workflows
+are fine. 1.11.3 is the first release cut with changesets (#306) and ships the
+1.11.2 code plus the #308 listing copy in one deploy. After tagging, approve the
+deploy under the Release run's "Review deployments".
+
+**Release prep — 1.11.2 (2026-11-30).** Patch release for SVG icon sizing
+by viewBox grid, a 0.5 stroke (heavier lines) on Bootstrap's 194 outline icons with
+upgrade-on-read for saved ones, and #287 parts 1 and 2 (7.2 Dashicon SVGs in
+Reset and the picker), all in #300, plus the wp.org readme rewrite (#298), the "white label" tag (#301) and
+dev-dependency bumps (#288, #289, #293, #294). Dan chose to ship before WP 7.2
+final (Dec 8) after the 7.2-RC3 smoke test passed. `.wp-env.json` stays on
+7.1.3 until #296 lands. #287 part 3 is for 1.12. Dan pushes the `v1.11.2` tag.
 
 **Release prep — 1.11.1 (2026-11-17).** Patch release for the iPad touch fixes
 (#279), clean item names without count badges (#284) and the WordPress 7.2
@@ -67,7 +83,7 @@ screen-reader fixes in #263; a real VoiceOver and iPad pass remains Dan's.
 ## Phase 31 implementation — 2026-10-26
 
 1.9.0 shipped without export/import (tag `v1.9.0`, 2026-10-25). Phase 31 is in
-[#263](https://github.com/dknauss/Maestro/pull/263), now merged up with 1.9.0, #265 and #266-#268, for the next release. It includes
+[#263](https://github.com/newlocalmedia/Maestro/pull/263), now merged up with 1.9.0, #265 and #266-#268, for the next release. It includes
 private-rule preservation, fresh server-owned menu inventory, explicit
 analyze/apply, versioned JSON, canceled-reload recovery and full report
 downloads. Settings, and with it export/import, stays desktop-only (961px and up).
@@ -95,9 +111,9 @@ See: .planning/PROJECT.md (updated 2026-07-03)
 implementation (#248 and #251). Real touch-device acceptance remains open.
 Main includes #251 (`9802065`).
 Dan passed all desktop human checks for Phases 27–29 on 2026-10-23, using
-main `312c8b7` (#244); its [post-merge CI](https://github.com/dknauss/Maestro/actions/runs/39914443207) passed. Phase 29
+main `312c8b7` (#244); its [post-merge CI](https://github.com/newlocalmedia/Maestro/actions/runs/39914443207) passed. Phase 29
 ("All other roles", #214) merged in #243 as `c940902`, including atomic refusal
-of over-limit bulk selections. [Post-merge CI](https://github.com/dknauss/Maestro/actions/runs/39909963498) passed. Phase 27's five plans are
+of over-limit bulk selections. [Post-merge CI](https://github.com/newlocalmedia/Maestro/actions/runs/39909963498) passed. Phase 27's five plans are
 on main: #242 included the commits from #241, which is superseded. Phase 30
 (view-as-role) is implemented through #251; Phase 31 (export/import) is unplanned.
 Release sequence: width v1.7.0, profiles v1.8.0 (release code merged in #242),

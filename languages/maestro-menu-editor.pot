@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Maestro: The Inline Admin Menu Editor 1.11.1\n"
+"Project-Id-Version: Maestro: The Inline Admin Menu Editor 1.11.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/maestro-menu-editor\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,7 +21,7 @@ msgstr ""
 
 #. Plugin URI of the plugin
 #: maestro-menu-editor.php
-msgid "https://github.com/dknauss/Maestro/"
+msgid "https://github.com/newlocalmedia/Maestro/"
 msgstr ""
 
 #. Description of the plugin
@@ -31,12 +31,12 @@ msgstr ""
 
 #. Author of the plugin
 #: maestro-menu-editor.php
-msgid "Dan Knauss"
+msgid "New Local Media"
 msgstr ""
 
 #. Author URI of the plugin
 #: maestro-menu-editor.php
-msgid "https://dan.knauss.ca/"
+msgid "https://newlocalmedia.com/"
 msgstr ""
 
 #: includes/class-admin-bar.php:73
