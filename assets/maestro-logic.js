@@ -820,6 +820,29 @@ function maskIconSize( icon ) {
 	return Math.round( w );
 }
 
+/**
+ * The hint shown under the import report when the on-screen list is cut off.
+ *
+ * The editor lists at most `limit` report rows; the downloaded report has
+ * every row. When the report is longer than the list, this fills the
+ * translated template ("Showing the first %1$d of %2$d entries…") so people
+ * know entries are missing on screen and where to find them. Returns '' when
+ * nothing was cut, so the caller can skip the hint.
+ *
+ * @param {string} template Translated text with %1$d (shown) and %2$d (total).
+ * @param {number} limit    Most rows the on-screen list shows.
+ * @param {number} total    Rows in the full report.
+ * @return {string} The hint, or ''.
+ */
+function transferReportHint( template, limit, total ) {
+	if ( ! template || ! ( total > limit ) ) {
+		return '';
+	}
+	return String( template )
+		.replace( '%1$d', String( limit ) )
+		.replace( '%2$d', String( total ) );
+}
+
 var api = {
 	reorderMove:               reorderMove,
 	diffItem:                  diffItem,
@@ -853,6 +876,7 @@ var api = {
 	selectAllState:            selectAllState,
 	applySelectAll:            applySelectAll,
 	maskIconSize:              maskIconSize,
+	transferReportHint:        transferReportHint,
 };
 
 if ( typeof module !== 'undefined' && module.exports ) {

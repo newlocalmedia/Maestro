@@ -1882,15 +1882,26 @@ window.maestroBuild = '1.11.3';
 			document.body.appendChild( a ); a.click(); a.remove();
 			setTimeout( function () { URL.revokeObjectURL( url ); }, 1000 );
 		}
+		var REPORT_LIMIT = 50;
 		function show( message, report ) {
 			result.textContent = message;
 			if ( report && report.length ) {
 				result.appendChild( el( 'p', '', I.transferDrops ) );
 				var list = el( 'ul' );
-				report.slice( 0, 50 ).forEach( function ( row ) { list.appendChild( el( 'li', '', row.reference ) ); } );
+				report.slice( 0, REPORT_LIMIT ).forEach( function ( row ) { list.appendChild( el( 'li', '', row.reference ) ); } );
 				result.appendChild( list );
+				// Say when the list is cut off, and tie the hint to the download
+				// button so it is read with the button, not only seen above it.
+				var hint = window.maestroLogic.transferReportHint( I.transferReportMore, REPORT_LIMIT, report.length );
 				var download = el( 'button', 'button', I.transferReport );
 				download.type = 'button';
+				if ( hint ) {
+					var note = el( 'p', 'maestro-transfer-truncated', hint );
+					note.id = 'maestro-transfer-truncated';
+					result.appendChild( note );
+					download.setAttribute( 'aria-describedby', note.id );
+					message += ' ' + hint;
+				}
 				download.addEventListener( 'click', function () { downloadJson( report, 'maestro-import-report.json' ); } );
 				result.appendChild( download );
 			}
