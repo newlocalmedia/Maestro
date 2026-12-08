@@ -1,0 +1,28 @@
+# Keep dev-only files out of `git archive` output: GitHub's "Download ZIP",
+# release source tarballs and Composer dist installs. The WordPress.org package
+# is built separately by bin/build.sh from an allowlist; keep this list in step
+# with .distignore.
+/.changeset              export-ignore
+/.claude                 export-ignore
+/.distignore             export-ignore
+/.gitattributes          export-ignore
+/.github                 export-ignore
+/.gitignore              export-ignore
+/.lycheeignore           export-ignore
+/.planning               export-ignore
+/.wordpress-org          export-ignore
+/.wp-env.json            export-ignore
+/bin                     export-ignore
+/docs                    export-ignore
+/playground              export-ignore
+/tests                   export-ignore
+/composer.json           export-ignore
+/package.json            export-ignore
+/package-lock.json       export-ignore
+/phpcs.xml.dist          export-ignore
+/phpstan.neon.dist       export-ignore
+/phpunit-*.xml.dist      export-ignore
+/playwright.config.ts    export-ignore
+/playwright.ux-gallery.config.ts export-ignore
+/SPEC.md                 export-ignore
+/TESTING.md              export-ignore
