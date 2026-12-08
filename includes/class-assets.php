@@ -477,6 +477,8 @@ class Assets {
 					'transferReload'       => __( 'Reload editor', 'maestro-menu-editor' ),
 					'transferUncertain'    => __( 'No reply arrived, so the import may or may not have been saved. Reload the editor before making more changes.', 'maestro-menu-editor' ),
 					'transferReport'       => __( 'Download full report', 'maestro-menu-editor' ),
+					/* translators: 1: number of report entries listed on screen (50). 2: total number of entries in the import report. */
+					'transferReportMore'   => __( 'Showing the first %1$d of %2$d entries. Download the full report to see them all.', 'maestro-menu-editor' ),
 					'transferDrops'        => __( 'Not applied:', 'maestro-menu-editor' ),
 					'transferFileRequired' => __( 'Choose a configuration file first.', 'maestro-menu-editor' ),
 					'menuWidth'            => __( 'Menu width', 'maestro-menu-editor' ),

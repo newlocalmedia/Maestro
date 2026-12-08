@@ -239,6 +239,18 @@ test( 'large drop reports can be downloaded in full', async ( { page } ) => {
 	expect( report.map( row => row.reference ) ).toEqual( Object.keys( missing ) );
 	expect( report.every( row => typeof row.code === 'string' ) ).toBe( true );
 	await expect( page.locator( '.maestro-transfer-result li' ) ).toHaveCount( 50 );
+	const hint = page.locator( '.maestro-transfer-truncated' );
+	await expect( hint ).toHaveText( 'Showing the first 50 of 60 entries. Download the full report to see them all.' );
+	await expect( page.getByRole( 'button', { name: 'Download full report', exact: true } ) ).toHaveAccessibleDescription( /Showing the first 50 of 60 entries/ );
+} );
+
+test( 'short drop reports show every entry and no truncation hint', async ( { page } ) => {
+	await openSettings( page );
+	await page.locator( '.maestro-transfer-file' ).setInputFiles( { name: 'menu.json', mimeType: 'application/json', buffer: Buffer.from( file( { 'gone.php': { title: 'Gone' } } ) ) } );
+	await page.getByRole( 'button', { name: 'Review file', exact: true } ).click();
+	await expect( page.locator( '.maestro-transfer-result li' ) ).toHaveCount( 1 );
+	await expect( page.locator( '.maestro-transfer-truncated' ) ).toHaveCount( 0 );
+	await expect( page.getByRole( 'button', { name: 'Download full report', exact: true } ) ).not.toHaveAttribute( 'aria-describedby', /./ );
 } );
 
 test( 'transfer is keyboard operable and has no axe violations', async ( { page } ) => {
