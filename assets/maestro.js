@@ -42,6 +42,17 @@ window.maestroBuild = '1.11.3';
 		var name = map.names[ icon ];
 		return has.call( map.svgs, name ) ? map.svgs[ name ] : '';
 	}
+	// The same SVG for an icon registry name (#287), when the payload has it.
+	function coreSvgForName( name ) {
+		var map = D.adminSvgIcons;
+		if ( ! map || ! map.svgs || typeof name !== 'string' || ! Object.prototype.hasOwnProperty.call( map.svgs, name ) ) {
+			return '';
+		}
+		return map.svgs[ name ];
+	}
+	// Icon registry name -> its data URI, learnt from the picker's WordPress
+	// tab, so the preview can paint a name the payload has no SVG for (#287).
+	var registryNameSrcs = Object.create( null );
 	var I = D.i18n;
 
 	// Flat working model: slug -> { title, icon, hiddenRoles, isSub, parent? }.
@@ -1403,7 +1414,10 @@ window.maestroBuild = '1.11.3';
 		// its SVG as a mask in the cell's text colour so both tabs match.
 		function addCells( set, panel, icons ) {
 			icons.forEach( function ( ic ) {
-				var id = ic.id || ic.src; // A data set stores the data-URI itself.
+				// A data set stores the data-URI itself, or, for WordPress's
+				// own icons on 7.2+, the icon's registry name (#287).
+				var id = ic.name || ic.id || ic.src;
+				if ( ic.name && ic.src ) { registryNameSrcs[ ic.name ] = ic.src; }
 				var b  = el( 'button', 'maestro-icon-cell' );
 				b.type = 'button';
 				b.title = ic.label;
@@ -1424,8 +1438,8 @@ window.maestroBuild = '1.11.3';
 						glyph.innerHTML = coreSvg;
 					}
 				} else {
-					glyph.style.setProperty( '--maestro-icon', 'url("' + id + '")' );
-					glyph.style.setProperty( '--maestro-icon-size', window.maestroLogic.maskIconSize( id ) + 'px' );
+					glyph.style.setProperty( '--maestro-icon', 'url("' + ( ic.src || id ) + '")' );
+					glyph.style.setProperty( '--maestro-icon-size', window.maestroLogic.maskIconSize( ic.src || id ) + 'px' );
 				}
 				b.appendChild( glyph );
 				b.addEventListener( 'click', function ( e ) { e.preventDefault(); choose( id, set.id ); } );
@@ -1882,15 +1896,26 @@ window.maestroBuild = '1.11.3';
 			document.body.appendChild( a ); a.click(); a.remove();
 			setTimeout( function () { URL.revokeObjectURL( url ); }, 1000 );
 		}
+		var REPORT_LIMIT = 50;
 		function show( message, report ) {
 			result.textContent = message;
 			if ( report && report.length ) {
 				result.appendChild( el( 'p', '', I.transferDrops ) );
 				var list = el( 'ul' );
-				report.slice( 0, 50 ).forEach( function ( row ) { list.appendChild( el( 'li', '', row.reference ) ); } );
+				report.slice( 0, REPORT_LIMIT ).forEach( function ( row ) { list.appendChild( el( 'li', '', row.reference ) ); } );
 				result.appendChild( list );
+				// Say when the list is cut off, and tie the hint to the download
+				// button so it is read with the button, not only seen above it.
+				var hint = window.maestroLogic.transferReportHint( I.transferReportMore, REPORT_LIMIT, report.length );
 				var download = el( 'button', 'button', I.transferReport );
 				download.type = 'button';
+				if ( hint ) {
+					var note = el( 'p', 'maestro-transfer-truncated', hint );
+					note.id = 'maestro-transfer-truncated';
+					result.appendChild( note );
+					download.setAttribute( 'aria-describedby', note.id );
+					message += ' ' + hint;
+				}
 				download.addEventListener( 'click', function () { downloadJson( report, 'maestro-import-report.json' ); } );
 				result.appendChild( download );
 			}
@@ -2400,6 +2425,17 @@ window.maestroBuild = '1.11.3';
 			return;
 		}
 
+		// #287: an icon registry name. Core prints its SVG inline (below) when
+		// the payload carries it; otherwise paint the picker's data URI for it,
+		// which looks the same, or clear the preview until the reload.
+		var nameSvg = '';
+		if ( window.maestroLogic.isIconName( icon ) ) {
+			nameSvg = coreSvgForName( icon );
+			if ( ! nameSvg ) {
+				icon = registryNameSrcs[ icon ] || 'none';
+			}
+		}
+
 		// #172: an SVG data-URI is painted as a mask in the glyph colour
 		// (maestro-admin-bar.css), the way Replay marks a stored one. Every
 		// other icon form clears the mark, including one Replay put there.
@@ -2469,7 +2505,14 @@ window.maestroBuild = '1.11.3';
 			} );
 		}
 
-		if ( /^dashicons-/.test( icon ) && coreSvgFor( icon ) ) {
+		if ( nameSvg ) {
+			// WordPress 7.2+ draws a registry name as inline SVG, the way
+			// menu-header.php prints it.
+			keep.push( 'dashicons-before', 'svg-icon' );
+			img.className = keep.join( ' ' );
+			img.innerHTML = nameSvg;
+			clearBg();
+		} else if ( /^dashicons-/.test( icon ) && coreSvgFor( icon ) ) {
 			// WordPress 7.2+ draws this Dashicon as its registry SVG: mirror
 			// menu-header.php's markup, so Reset after a saved override and a
 			// fresh pick both preview what a reload shows (#287).

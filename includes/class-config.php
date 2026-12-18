@@ -197,6 +197,14 @@ class Config {
 	const MAX_ICON_URL_BYTES = 2048;
 
 	/**
+	 * Longest icon registry name stored (`collection/icon`, #287). Core sets
+	 * no limit; real names are a few dozen bytes.
+	 *
+	 * @var int
+	 */
+	const MAX_ICON_NAME_BYTES = 200;
+
+	/**
 	 * Aggregate ceiling on the serialized size of a stored config (1 MB).
 	 *
 	 * Generous by design: a realistic power-user config with a handful of
@@ -1426,9 +1434,17 @@ class Config {
 	 *   - 'url'      : an http(s), protocol-relative, or root-relative image URL.
 	 *                  Whitespace/quote/angle chars are rejected to forbid CSS or
 	 *                  attribute break-out before esc_url_raw() ever runs.
+	 *   - 'name'     : an icon registry name such as `core-admin/pin` (#287).
+	 *                  WordPress 7.2's menu-header.php prints the registered
+	 *                  icon as inline SVG. Same pattern as core's
+	 *                  wp_is_valid_icon_name(); Replay falls back on older
+	 *                  WordPress (Registry_Icons::resolve_name()).
+	 *
+	 * A name is checked before a URL: `core/pin` has no leading slash, so it
+	 * never matched the url form, and that stays true.
 	 *
 	 * @param string $icon Candidate icon value.
-	 * @return string One of 'dashicon'|'none'|'data'|'url', or '' if rejected.
+	 * @return string One of 'dashicon'|'none'|'data'|'url'|'name', or '' if rejected.
 	 */
 	public static function icon_form( $icon ) {
 		$icon = (string) $icon;
@@ -1448,7 +1464,24 @@ class Config {
 		if ( preg_match( '#^(?:https?://|//|/)[^\s"\'<>]+$#', $icon ) ) {
 			return 'url';
 		}
+		if ( strlen( $icon ) <= self::MAX_ICON_NAME_BYTES && self::is_icon_name( $icon ) ) {
+			return 'name';
+		}
 		return '';
+	}
+
+	/**
+	 * Whether a value is a namespaced icon registry name, `collection/icon`.
+	 *
+	 * Mirrors wp_is_valid_icon_name() (WordPress 7.2), which this plugin
+	 * cannot call on older versions: lowercase letters, digits, `_` and `-`,
+	 * neither part starting or ending with `_` or `-`.
+	 *
+	 * @param string $icon Candidate icon value.
+	 * @return bool
+	 */
+	public static function is_icon_name( $icon ) {
+		return (bool) preg_match( '#^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$#D', (string) $icon );
 	}
 
 	/**
@@ -1507,6 +1540,8 @@ class Config {
 					return ''; // Over-limit: a truncated base64 string is corrupt — drop the icon.
 				}
 				return $icon; // Format-validated above; safe as a background-image source.
+			case 'name':
+				return $icon; // Pattern-validated above: [a-z0-9_-] and one slash.
 			case 'url':
 				if ( strlen( $icon ) > self::MAX_ICON_URL_BYTES ) {
 					return ''; // Over-limit: a real image URL is far shorter — reject the hostile string.

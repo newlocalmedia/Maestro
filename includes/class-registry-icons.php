@@ -36,6 +36,12 @@ class Registry_Icons {
 	const FALLBACK_FILL = '#a7aaad';
 
 	/**
+	 * WordPress's own icon collections: always registered on 7.2+, so the
+	 * picker can store their icons by name.
+	 */
+	const CORE_COLLECTIONS = array( 'core', 'core-admin' );
+
+	/**
 	 * The list, built once per request.
 	 *
 	 * @var array|null
@@ -61,6 +67,59 @@ class Registry_Icons {
 		return function_exists( 'wp_get_icon' )
 			&& class_exists( 'WP_Icons_Registry' )
 			&& class_exists( 'WP_Icon_Collections_Registry' );
+	}
+
+	/**
+	 * Whether this WordPress draws an icon registry name stored in the menu
+	 * (`core-admin/pin`) as inline SVG: menu-header.php does from 7.2. Before
+	 * that, core treats the name as an image URL and prints a broken <img>.
+	 *
+	 * @return bool
+	 */
+	public static function renders_names() {
+		return self::available()
+			&& function_exists( 'wp_is_valid_icon_name' )
+			&& method_exists( 'WP_Icons_Registry', 'get_admin_icon_name_for_dashicon' );
+	}
+
+	/**
+	 * The icon to put in the menu for a stored registry name (#287), with a
+	 * fallback for a site that runs an older WordPress than the one the name
+	 * was picked on, or lost the plugin that registered it.
+	 *
+	 *   - 7.2+, name registered: the name itself; core prints the inline SVG.
+	 *   - 7.1, name registered: its SVG as a data URI, which Replay paints
+	 *     through the #172 mask, so it looks the same.
+	 *   - `core-admin/{x}` that is not registered (7.1 has no core-admin
+	 *     collection) but `core/{x}` is: that icon, by the same two rules.
+	 *     7.2 registers both names from one file.
+	 *   - Anything else, including WordPress before 7.1: '' and the row keeps
+	 *     its own icon, rather than a blank or a broken image.
+	 *
+	 * @param string $name Icon registry name.
+	 * @return string Icon value for $menu[6], or '' to leave the row's icon alone.
+	 */
+	public static function resolve_name( $name ) {
+		$name = (string) $name;
+		if ( ! self::available() || ! Config::is_icon_name( $name ) ) {
+			return '';
+		}
+		$candidates = array( $name );
+		if ( 0 === strpos( $name, 'core-admin/' ) ) {
+			$candidates[] = 'core/' . substr( $name, strlen( 'core-admin/' ) );
+		}
+		$registry = \WP_Icons_Registry::get_instance();
+		foreach ( $candidates as $candidate ) {
+			if ( ! $registry->is_registered( $candidate ) ) {
+				continue;
+			}
+			if ( self::renders_names() ) {
+				return $candidate;
+			}
+			$src = self::data_uri( wp_get_icon( $candidate, array( 'size' => null ) ) );
+			return strlen( $src ) <= Config::MAX_DATA_URI_BYTES ? $src : '';
+		}
+		return '';
 	}
 
 	/**
@@ -104,6 +163,9 @@ class Registry_Icons {
 		if ( ! self::available() ) {
 			return false;
 		}
+		if ( Config::is_icon_name( $icon ) ) {
+			return '' !== self::resolve_name( $icon );
+		}
 		foreach ( $this->icons() as $entry ) {
 			if ( $entry['src'] === $icon ) {
 				return true;
@@ -126,7 +188,14 @@ class Registry_Icons {
 	 * label are kept, and an icon that is only in core-admin (such as Pin)
 	 * is still offered.
 	 *
-	 * @return array[] Each { label, terms, src }.
+	 * On 7.2+, an icon from WordPress's own collections (core, core-admin)
+	 * also carries its `name`, which the picker stores instead of the data URI
+	 * (#287): core then draws it the way it draws its own menu icons, and
+	 * Replay falls back to the data URI if the site goes back below 7.2. A
+	 * plugin's icon keeps the data URI only, so it still shows after that
+	 * plugin is gone.
+	 *
+	 * @return array[] Each { label, terms, src, name? }.
 	 */
 	public function icons() {
 		if ( null !== $this->icons ) {
@@ -144,7 +213,8 @@ class Registry_Icons {
 			}
 		}
 
-		$seen = array();
+		$seen  = array();
+		$names = self::renders_names();
 		foreach ( \WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) {
 			if ( empty( $icon['name'] ) ) {
 				continue;
@@ -162,7 +232,7 @@ class Registry_Icons {
 			$label      = isset( $icon['label'] ) && '' !== (string) $icon['label'] ? (string) $icon['label'] : $name;
 			$words      = str_replace( array( '/', '-' ), ' ', $name );
 
-			$this->icons[] = array(
+			$entry = array(
 				// A plugin's collection is named in the tooltip; core's is the tab itself.
 				'label' => 'core' === $slug
 					/* translators: 1: icon name, 2: icon collection name. */
@@ -170,6 +240,10 @@ class Registry_Icons {
 				'terms' => strtolower( $words . ' ' . $collection ),
 				'src'   => $src,
 			);
+			if ( $names && in_array( $parts[0], self::CORE_COLLECTIONS, true ) && Config::is_icon_name( $name ) ) {
+				$entry['name'] = $name;
+			}
+			$this->icons[] = $entry;
 		}
 		return $this->icons;
 	}

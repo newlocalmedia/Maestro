@@ -21,6 +21,18 @@ if ( ! function_exists( 'wp_get_icon' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_is_valid_icon_name' ) ) {
+	/**
+	 * WordPress 7.2.
+	 *
+	 * @param mixed $icon_name
+	 * @return bool
+	 */
+	function wp_is_valid_icon_name( $icon_name ) {
+		return false;
+	}
+}
+
 if ( ! class_exists( 'WP_Icons_Registry' ) ) {
 	class WP_Icons_Registry {
 		/** @return WP_Icons_Registry */
@@ -33,6 +45,13 @@ if ( ! class_exists( 'WP_Icons_Registry' ) ) {
 		 */
 		public function get_registered_icons( $search = '' ) {
 			return array();
+		}
+		/**
+		 * @param string $icon_name
+		 * @return bool
+		 */
+		public function is_registered( $icon_name ) {
+			return false;
 		}
 		/**
 		 * WordPress 7.2.

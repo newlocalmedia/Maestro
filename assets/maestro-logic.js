@@ -787,6 +787,20 @@ function applySelectAll( set, targets, on, max ) {
 /* ---------- dual-export guard ----------------------------------------- */
 
 /**
+ * Whether an icon value is an icon registry name such as `core-admin/pin`
+ * (#287), which WordPress 7.2 draws as inline SVG.
+ *
+ * Mirrors Config::is_icon_name() and core's wp_is_valid_icon_name().
+ *
+ * @param {string} icon Icon value.
+ * @return {boolean}
+ */
+function isIconName( icon ) {
+	return typeof icon === 'string' && icon.length <= 200 &&
+		/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?\/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test( icon );
+}
+
+/**
  * The pixel box a masked SVG icon is painted in (#172), from its viewBox.
  *
  * Mirrors Config::mask_icon_size(): one viewBox unit per pixel for a square
@@ -818,6 +832,29 @@ function maskIconSize( icon ) {
 		return 20;
 	}
 	return Math.round( w );
+}
+
+/**
+ * The hint shown under the import report when the on-screen list is cut off.
+ *
+ * The editor lists at most `limit` report rows; the downloaded report has
+ * every row. When the report is longer than the list, this fills the
+ * translated template ("Showing the first %1$d of %2$d entries…") so people
+ * know entries are missing on screen and where to find them. Returns '' when
+ * nothing was cut, so the caller can skip the hint.
+ *
+ * @param {string} template Translated text with %1$d (shown) and %2$d (total).
+ * @param {number} limit    Most rows the on-screen list shows.
+ * @param {number} total    Rows in the full report.
+ * @return {string} The hint, or ''.
+ */
+function transferReportHint( template, limit, total ) {
+	if ( ! template || ! ( total > limit ) ) {
+		return '';
+	}
+	return String( template )
+		.replace( '%1$d', String( limit ) )
+		.replace( '%2$d', String( total ) );
 }
 
 var api = {
@@ -853,6 +890,8 @@ var api = {
 	selectAllState:            selectAllState,
 	applySelectAll:            applySelectAll,
 	maskIconSize:              maskIconSize,
+	isIconName:                isIconName,
+	transferReportHint:        transferReportHint,
 };
 
 if ( typeof module !== 'undefined' && module.exports ) {

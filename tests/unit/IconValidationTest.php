@@ -76,6 +76,9 @@ class IconValidationTest extends TestCase {
 			'data svg base64'    => array( 'data:image/svg+xml;base64,PHN2Zy8+', 'data' ),
 			'data png base64'    => array( 'data:image/png;base64,iVBORw0KGgo=', 'data' ),
 			'data webp base64'   => array( 'data:image/webp;base64,UklGRg==', 'data' ),
+			'registry name'      => array( 'core-admin/pin', 'name' ),
+			'core name'          => array( 'core/arrow-down', 'name' ),
+			'plugin name'        => array( 'my_plugin/icon-2', 'name' ),
 
 			// Rejected — return ''.
 			'empty'              => array( '', '' ),
@@ -89,8 +92,26 @@ class IconValidationTest extends TestCase {
 			'url with quote'     => array( '/x".png', '' ),
 			'url with angle'     => array( '/x<b>.png', '' ),
 			'markup'             => array( '<script>alert(1)</script>', '' ),
+			'name uppercase'     => array( 'core/Pin', '' ),
+			'name no collection' => array( '/pin', 'url' ), // Root-relative URL, as before.
+			'name trailing dash' => array( 'core/pin-', '' ),
+			'name leading dash'  => array( '-core/pin', '' ),
+			'name two slashes'   => array( 'core/admin/pin', '' ),
+			'name empty icon'    => array( 'core/', '' ),
+			'name dot'           => array( 'core/pin.svg', '' ),
+			'name traversal'     => array( '../core/pin', '' ),
+			'name newline'       => array( "core/pin\n", '' ),
+			'name too long'      => array( 'core/' . str_repeat( 'a', 200 ), '' ),
 		);
 	}
+	public function test_is_icon_name_matches_core_pattern() {
+		$this->assertTrue( Config::is_icon_name( 'core-admin/pin' ) );
+		$this->assertTrue( Config::is_icon_name( 'a/b' ) );
+		$this->assertFalse( Config::is_icon_name( 'dashicons-admin-post' ) );
+		$this->assertFalse( Config::is_icon_name( 'core_/pin' ) );
+		$this->assertFalse( Config::is_icon_name( 'core/pin_' ) );
+	}
+
 	/* ---- mask_icon_size() : one viewBox unit per pixel, 16-24 ------------- */
 
 	/**

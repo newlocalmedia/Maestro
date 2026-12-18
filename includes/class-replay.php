@@ -188,6 +188,17 @@ class Replay {
 					$retitled        = Title::replace_label( $live_title, $ovr['title'] );
 					$menu[ $pos ][0] = ( null !== $retitled ) ? $retitled : $ovr['title']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional: mutating $menu via admin_menu hook is the documented WP API for menu customization.
 				}
+				// #287: a stored icon registry name is drawn by core on 7.2+;
+				// below that it becomes the icon's data URI, or, when this site
+				// has no such icon, the row keeps its own icon.
+				if ( isset( $ovr['icon'] ) && 'name' === Config::icon_form( $ovr['icon'] ) ) {
+					$resolved = Registry_Icons::resolve_name( $ovr['icon'] );
+					if ( '' === $resolved ) {
+						unset( $ovr['icon'] );
+					} else {
+						$ovr['icon'] = $resolved;
+					}
+				}
 				if ( isset( $ovr['icon'] ) ) {
 					$menu[ $pos ][6] = $ovr['icon']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional: mutating $menu via admin_menu hook is the documented WP API for menu customization. Index 6 is top-level only.
 

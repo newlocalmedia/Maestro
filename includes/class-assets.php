@@ -477,6 +477,8 @@ class Assets {
 					'transferReload'       => __( 'Reload editor', 'maestro-menu-editor' ),
 					'transferUncertain'    => __( 'No reply arrived, so the import may or may not have been saved. Reload the editor before making more changes.', 'maestro-menu-editor' ),
 					'transferReport'       => __( 'Download full report', 'maestro-menu-editor' ),
+					/* translators: 1: number of report entries listed on screen (50). 2: total number of entries in the import report. */
+					'transferReportMore'   => __( 'Showing the first %1$d of %2$d entries. Download the full report to see them all.', 'maestro-menu-editor' ),
 					'transferDrops'        => __( 'Not applied:', 'maestro-menu-editor' ),
 					'transferFileRequired' => __( 'Choose a configuration file first.', 'maestro-menu-editor' ),
 					'menuWidth'            => __( 'Menu width', 'maestro-menu-editor' ),
@@ -649,6 +651,10 @@ class Assets {
 		if ( 'dashicon' === Config::icon_form( $icon ) ) {
 			return 'dashicons';
 		}
+		if ( Config::is_icon_name( $icon ) ) {
+			// A registry name (#287) the WordPress tab can show.
+			return $this->registry_icons->has( $icon ) ? 'registry' : '';
+		}
 		if ( 0 !== strpos( $icon, 'data:image/svg+xml;base64,' ) ) {
 			return '';
 		}
@@ -718,7 +724,9 @@ class Assets {
 	 *
 	 * The WordPress set (7.1+) is also a `url`: Maestro's /icons route, which
 	 * reads core's icon registry, so it includes icons other plugins register.
-	 * `rest` tells the picker to send the REST nonce with that request.
+	 * `rest` tells the picker to send the REST nonce with that request. On
+	 * 7.2+ its core icons also carry a `name`, which the picker stores in
+	 * place of the data-URI (#287); Config::sanitize_icon() accepts both.
 	 *
 	 * @return array
 	 */

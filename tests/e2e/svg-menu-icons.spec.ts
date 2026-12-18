@@ -9,7 +9,7 @@ import { test, expect } from './fixtures';
  * changes, and Reset must bring core's own markup back, not the old font
  * glyph. A Dashicon core draws as SVG previews as that SVG, in the menu and
  * in the picker (#287). On WordPress before 7.2 there is no inline <svg> to test, so these
- * specs skip; CI runs them in the "WordPress next" job.
+ * specs skip. CI runs them on the 7.2 pin in .wp-env.json and on trunk.
  *
  * Dev note: https://make.wordpress.org/core/2026/11/05/svg-icons-in-the-admin-bar-and-menu-in-wordpress-7-2/
  */
@@ -129,5 +129,34 @@ test.describe( 'Inline SVG menu icons (WordPress 7.2+)', () => {
 		await expect( img ).toHaveClass( /(^|\s)svg(\s|$)/ );
 		await expect( img ).not.toHaveClass( /\bsvg-icon\b/ );
 		await expect( page.locator( '#menu-posts' ) ).toHaveClass( /\bmaestro-mask-icon\b/ );
+	} );
+	test( 'a WordPress-tab icon is saved by name and core draws it after a reload (#287)', async ( { page } ) => {
+		const picker = await openPicker( page );
+		await picker.getByRole( 'tab', { name: 'WordPress' } ).click();
+		const panel = picker.locator( '#maestro-panel-registry' );
+		await expect.poll( () => panel.locator( '.maestro-icon-cell' ).count() ).toBeGreaterThan( 50 );
+
+		const saved = page.waitForResponse( r => POST_SAVE( r.url() ) && r.request().method() === 'POST' && r.ok() );
+		await panel.locator( '.maestro-icon-cell' ).first().click();
+		const body = ( await saved ).request().postDataJSON();
+		const icon = body.config.items[ 'edit.php' ].icon;
+		expect( icon ).toMatch( /^core(-admin)?\/[a-z0-9-]+$/ );
+
+		// The preview paints it (inline like core, or through the mask).
+		const li = page.locator( '#menu-posts' );
+		const img = li.locator( '.wp-menu-image' );
+		await expect.poll( async () => ( await img.locator( 'svg' ).count() ) + ( await li.evaluate( el => el.classList.contains( 'maestro-mask-icon' ) ? 1 : 0 ) ) ).toBe( 1 );
+
+		// After a reload core prints the icon inline, not as an <img> or a mask.
+		await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+		await expect( img ).toHaveClass( /\bsvg-icon\b/ );
+		await expect( img.locator( 'svg' ) ).toHaveCount( 1 );
+		await expect( img.locator( 'img' ) ).toHaveCount( 0 );
+		await expect( li ).not.toHaveClass( /\bmaestro-mask-icon\b/ );
+
+		// Reopening the picker lands on the WordPress tab with that icon marked.
+		const again = await openPicker( page );
+		await expect( again.getByRole( 'tab', { name: 'WordPress' } ) ).toHaveAttribute( 'aria-selected', 'true' );
+		await expect( again.locator( '#maestro-panel-registry .maestro-icon-cell.is-current' ) ).toHaveCount( 1 );
 	} );
 } );

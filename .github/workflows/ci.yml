@@ -262,17 +262,16 @@ jobs:
         if: always()
         run: npm run env:stop
 
-  wp-next-icons:
-    # Not a required check, on purpose: it runs against WordPress trunk (7.2
-    # beta at the time of writing), which moves under us. It covers what 7.2
-    # changes for Maestro: core draws many menu icons as an inline <svg> in
-    # div.wp-menu-image.svg-icon instead of a Dashicons glyph, and the live
-    # icon preview has to clear that <svg> and give it back on Reset.
-    # svg-menu-icons.spec.ts skips on earlier WordPress, so the required job
-    # above cannot cover it until .wp-env.json moves to 7.2.
-    name: Icon E2E (WordPress next)
+  wp-next:
+    # Not a required check, on purpose: it runs against WordPress trunk
+    # (WordPress/WordPress#master, 7.3 alpha since 7.2.0 shipped on
+    # December 8, 2026), which moves under us. It runs the whole suite --
+    # integration (single site and multisite) and every E2E spec -- so the
+    # next "Tested up to" bump rests on full coverage. The required job above
+    # runs the same suite on the WordPress release pinned in .wp-env.json.
+    name: Full suite (WordPress next)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
 
@@ -281,12 +280,21 @@ jobs:
           echo '{ "core": "WordPress/WordPress#master" }' > .wp-env.override.json
           echo "### WordPress under test: \`WordPress/WordPress#master\`" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: '24'
           check-latest: true
           cache: npm
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
 
       - name: Install npm dependencies
         run: npm ci
@@ -297,12 +305,18 @@ jobs:
       - name: Report WordPress version
         run: npx wp-env run tests-cli wp core version >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Integration tests (PHPUnit in wp-env)
+        run: npm run test:php
+
+      - name: Integration tests (multisite)
+        run: npm run test:php:multisite
+
       - name: Install Playwright Chromium
         timeout-minutes: 20
         run: npx playwright install --with-deps chromium
 
-      - name: Icon E2E tests (Playwright)
-        run: npm run test:e2e -- tests/e2e/svg-menu-icons.spec.ts tests/e2e/editor.spec.ts
+      - name: E2E tests (Playwright)
+        run: npm run test:e2e
 
       - name: Upload Playwright artefacts
         if: always()
