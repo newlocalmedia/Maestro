@@ -787,6 +787,20 @@ function applySelectAll( set, targets, on, max ) {
 /* ---------- dual-export guard ----------------------------------------- */
 
 /**
+ * Whether an icon value is an icon registry name such as `core-admin/pin`
+ * (#287), which WordPress 7.2 draws as inline SVG.
+ *
+ * Mirrors Config::is_icon_name() and core's wp_is_valid_icon_name().
+ *
+ * @param {string} icon Icon value.
+ * @return {boolean}
+ */
+function isIconName( icon ) {
+	return typeof icon === 'string' && icon.length <= 200 &&
+		/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?\/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test( icon );
+}
+
+/**
  * The pixel box a masked SVG icon is painted in (#172), from its viewBox.
  *
  * Mirrors Config::mask_icon_size(): one viewBox unit per pixel for a square
@@ -876,6 +890,7 @@ var api = {
 	selectAllState:            selectAllState,
 	applySelectAll:            applySelectAll,
 	maskIconSize:              maskIconSize,
+	isIconName:                isIconName,
 	transferReportHint:        transferReportHint,
 };
 

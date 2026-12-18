@@ -67,7 +67,10 @@ class RestIconsTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $res->get_status() );
 		$this->assertNotEmpty( $data['icons'] );
 		foreach ( $data['icons'] as $icon ) {
-			$this->assertSame( array( 'label', 'terms', 'src' ), array_keys( $icon ) );
+			// 7.2+ adds `name` to core's icons, which the picker stores (#287).
+			$keys = array_keys( $icon );
+			$this->assertSame( array( 'label', 'terms', 'src' ), array_slice( $keys, 0, 3 ) );
+			$this->assertContains( array_slice( $keys, 3 ), array( array(), array( 'name' ) ) );
 		}
 	}
 }

@@ -336,27 +336,37 @@ test.describe( 'Admin Menu Maestro — editor', () => {
 		);
 		await wpPanel.getByRole( 'button', { name: 'Store', exact: true } ).click();
 		const icon = ( await saveResp ).request().postDataJSON()?.config?.items?.[ 'edit.php' ]?.icon as string;
-		expect( icon ).toMatch( /^data:image\/svg\+xml;base64,/ );
-
-		// After reload it renders through the #172 mask path, like Bootstrap.
-		await page.goto( '/wp-admin/index.php?maestro_edit=1' );
 		const img = page.locator( '#menu-posts .wp-menu-image' );
-		await expect( page.locator( '#menu-posts' ) ).toHaveClass( /\bmaestro-mask-icon\b/ );
-		await expect
-			.poll( () => img.evaluate( el => {
-				const before = getComputedStyle( el, '::before' );
-				return before.maskImage || before.webkitMaskImage;
-			} ) )
-			.toMatch( /^url\("?data:image\/svg\+xml;base64,/ );
+		if ( /^[a-z0-9-]+\/[a-z0-9-]+$/.test( icon ) ) {
+			// WordPress 7.2+: a core icon is saved by name and core draws it
+			// inline after a reload, like its own menu icons (#287).
+			expect( icon ).toMatch( /^core(-admin)?\/[a-z0-9-]+$/ );
+			await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+			await expect( img ).toHaveClass( /\bsvg-icon\b/ );
+			await expect( img.locator( 'svg' ) ).toHaveCount( 1 );
+			await expect( page.locator( '#menu-posts' ) ).not.toHaveClass( /\bmaestro-mask-icon\b/ );
+		} else {
+			expect( icon ).toMatch( /^data:image\/svg\+xml;base64,/ );
 
-		// A 24-unit registry icon paints at 24px, the size WordPress 7.2 draws
-		// its own admin SVGs at, centred in the 34px row.
-		await expect
-			.poll( () => img.evaluate( el => {
-				const before = getComputedStyle( el, '::before' );
-				return [ before.width, before.height, before.paddingTop, before.paddingBottom ].join( ' ' );
-			} ) )
-			.toBe( '24px 24px 5px 5px' );
+			// 7.1: after reload it renders through the #172 mask path, like Bootstrap.
+			await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+			await expect( page.locator( '#menu-posts' ) ).toHaveClass( /\bmaestro-mask-icon\b/ );
+			await expect
+				.poll( () => img.evaluate( el => {
+					const before = getComputedStyle( el, '::before' );
+					return before.maskImage || before.webkitMaskImage;
+				} ) )
+				.toMatch( /^url\("?data:image\/svg\+xml;base64,/ );
+
+			// A 24-unit registry icon paints at 24px, the size WordPress 7.2 draws
+			// its own admin SVGs at, centred in the 34px row.
+			await expect
+				.poll( () => img.evaluate( el => {
+					const before = getComputedStyle( el, '::before' );
+					return [ before.width, before.height, before.paddingTop, before.paddingBottom ].join( ' ' );
+				} ) )
+				.toBe( '24px 24px 5px 5px' );
+		}
 
 		// The server matched the stored icon to the registry: the picker reopens
 		// on the WordPress tab with it marked current.
