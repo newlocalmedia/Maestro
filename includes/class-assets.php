@@ -651,6 +651,10 @@ class Assets {
 		if ( 'dashicon' === Config::icon_form( $icon ) ) {
 			return 'dashicons';
 		}
+		if ( Config::is_icon_name( $icon ) ) {
+			// A registry name (#287) the WordPress tab can show.
+			return $this->registry_icons->has( $icon ) ? 'registry' : '';
+		}
 		if ( 0 !== strpos( $icon, 'data:image/svg+xml;base64,' ) ) {
 			return '';
 		}
@@ -720,7 +724,9 @@ class Assets {
 	 *
 	 * The WordPress set (7.1+) is also a `url`: Maestro's /icons route, which
 	 * reads core's icon registry, so it includes icons other plugins register.
-	 * `rest` tells the picker to send the REST nonce with that request.
+	 * `rest` tells the picker to send the REST nonce with that request. On
+	 * 7.2+ its core icons also carry a `name`, which the picker stores in
+	 * place of the data-URI (#287); Config::sanitize_icon() accepts both.
 	 *
 	 * @return array
 	 */
