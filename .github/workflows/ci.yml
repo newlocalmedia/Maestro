@@ -375,7 +375,9 @@ jobs:
 
   changeset:
     name: Changeset
-    if: github.event_name == 'pull_request'
+    # Dependabot's updates release nothing on their own, so they skip this
+    # check. If one updates something Maestro ships, add a changeset to it.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -388,6 +390,6 @@ jobs:
         with:
           node-version: '24'
 
-      # Every pull request says what it releases, or adds an empty changeset.
+      # Every other pull request says what it releases, or adds an empty changeset.
       - name: Require a changeset
         run: bin/changeset status --since "origin/${{ github.base_ref }}"
