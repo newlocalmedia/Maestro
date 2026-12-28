@@ -21,9 +21,11 @@
 
 ## Next up
 
-**Watching: PHP floor (decided 2026-11-25).** Stay on PHP 7.4, matching
-WordPress core. When core drops 7.4, raise the floor in the next minor release
-with an upgrade notice. See the
+**Planned: PHP 8.1 floor (Dan, 2026-12-27).** Raise the minimum from PHP 7.4 to
+8.1 in a future minor release, with an upgrade notice. No release is assigned
+yet. This replaces the 2026-11-25 decision to wait for WordPress core. PHP 7.4
+stays supported until then, for backward compatibility. Before picking the
+release, check how many sites still run 7.4 and 8.0. See the
 [todo](todos/pending/2026-11-25-raise-php-floor-after-core.md). CI covers PHP
 7.4 through 8.5 since #295.
 

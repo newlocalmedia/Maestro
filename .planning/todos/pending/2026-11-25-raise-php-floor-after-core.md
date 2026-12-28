@@ -1,8 +1,8 @@
 ---
 created: 2026-11-25T00:00:00.000Z
-title: Raise the PHP floor after WordPress core drops PHP 7.4
+title: Raise the PHP floor to 8.1
 area: compatibility
-trigger: WordPress core announces a minimum PHP above 7.4
+trigger: Dan assigns a minor release
 files:
   - maestro-menu-editor.php (Requires PHP header)
   - readme.txt (Requires PHP, upgrade notice)
@@ -11,7 +11,14 @@ files:
   - .github/workflows/ci.yml (php-lint and unit matrices)
 ---
 
-## Decision (Dan, 2026-11-25)
+## Decision (Dan, 2026-12-27)
+
+Plan a move to PHP 8.1, without waiting for core. Ship it in a **minor release**,
+never in a patch release. PHP 7.4 stays supported until then. The earlier
+decision and its reasons are kept below, because the usage figure still matters
+when picking the release.
+
+## Earlier decision (Dan, 2026-11-25), replaced
 
 Keep `Requires PHP: 7.4` for now. Follow WordPress core's minimum rather than
 lead it: when core drops 7.4, raise Maestro's floor in the **next minor
@@ -30,10 +37,11 @@ release**, never in a patch release.
   properties. WordPress already polyfills `str_contains`, `str_starts_with` and
   `str_ends_with`, so those are usable today.
 
-## When the trigger fires
+## Steps
 
-1. Match core's new minimum (likely 8.0 or 8.1) in the plugin header,
-   readme.txt, composer.json `require.php` and phpcs `testVersion`.
+1. Set 8.1 in the plugin header,
+   readme.txt, composer.json `require.php` (and
+   `config.platform.php`, then `composer update --lock`), README badge, and phpcs `testVersion`.
 2. Drop the retired versions from the CI matrices. "Unit tests (PHP 7.4)" is a
    required check on main, so update branch protection in the same change.
 3. Add a readme.txt upgrade notice naming the new minimum.
