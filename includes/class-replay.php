@@ -188,6 +188,17 @@ class Replay {
 					$retitled        = Title::replace_label( $live_title, $ovr['title'] );
 					$menu[ $pos ][0] = ( null !== $retitled ) ? $retitled : $ovr['title']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional: mutating $menu via admin_menu hook is the documented WP API for menu customization.
 				}
+				// #287: a stored icon registry name is drawn by core on 7.2+;
+				// below that it becomes the icon's data URI, or, when this site
+				// has no such icon, the row keeps its own icon.
+				if ( isset( $ovr['icon'] ) && 'name' === Config::icon_form( $ovr['icon'] ) ) {
+					$resolved = Registry_Icons::resolve_name( $ovr['icon'] );
+					if ( '' === $resolved ) {
+						unset( $ovr['icon'] );
+					} else {
+						$ovr['icon'] = $resolved;
+					}
+				}
 				if ( isset( $ovr['icon'] ) ) {
 					$menu[ $pos ][6] = $ovr['icon']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional: mutating $menu via admin_menu hook is the documented WP API for menu customization. Index 6 is top-level only.
 
@@ -775,7 +786,7 @@ class Replay {
 	public function mask_icon_css() {
 		$css = '';
 		foreach ( $this->mask_icons as $class => $uri ) {
-			$css .= '#adminmenu .' . $class . '{--maestro-icon:url("' . $uri . '")}';
+			$css .= '#adminmenu .' . $class . '{--maestro-icon:url("' . $uri . '");--maestro-icon-size:' . Config::mask_icon_size( $uri ) . 'px}';
 		}
 		return $css;
 	}
@@ -794,7 +805,7 @@ class Replay {
 					continue;
 				}
 				$this->pristine['top'][ $row[2] ] = array(
-					'title' => isset( $row[0] ) ? wp_strip_all_tags( $row[0] ) : '',
+					'title' => isset( $row[0] ) ? wp_strip_all_tags( Title::without_badges( $row[0] ) ) : '',
 					'icon'  => isset( $row[6] ) ? $row[6] : '',
 				);
 			}
@@ -806,7 +817,7 @@ class Replay {
 						continue;
 					}
 					$this->pristine['sub'][ $row[2] ] = array(
-						'title' => isset( $row[0] ) ? wp_strip_all_tags( $row[0] ) : '',
+						'title' => isset( $row[0] ) ? wp_strip_all_tags( Title::without_badges( $row[0] ) ) : '',
 					);
 				}
 			}
@@ -1018,7 +1029,7 @@ class Replay {
 			$node = array(
 				'slug'                => $slug,
 				'liId'                => $this->li_id( $row ),
-				'title'               => isset( $row[0] ) ? wp_strip_all_tags( $row[0] ) : '',
+				'title'               => isset( $row[0] ) ? wp_strip_all_tags( Title::without_badges( $row[0] ) ) : '',
 				'icon'                => isset( $row[6] ) ? $row[6] : '',
 				'hiddenRoles'         => $this->resolved_override_list( 'hidden_roles', $slug, $norm_items, $norm_skip, $base ),
 				// COMPAT-10 (REVISED): parent-only child_hidden_roles, resolved via
@@ -1058,7 +1069,7 @@ class Replay {
 					$node['submenu'][] = array(
 						'slug'           => $sub[2],
 						'qualifiedKey'   => $qualified_key,
-						'title'          => isset( $sub[0] ) ? wp_strip_all_tags( $sub[0] ) : '',
+						'title'          => isset( $sub[0] ) ? wp_strip_all_tags( Title::without_badges( $sub[0] ) ) : '',
 						'hiddenRoles'    => $this->resolved_override_list( 'hidden_roles', $sub[2], $norm_items, $norm_skip, $base, $slug, $top_rendered_keys ),
 						'hiddenUsers'    => $this->resolved_override_list( 'hidden_users', $sub[2], $norm_items, $norm_skip, $base, $slug, $top_rendered_keys ),
 						'hiddenProfiles' => $this->resolved_override_list( 'hidden_profiles', $sub[2], $norm_items, $norm_skip, $base, $slug, $top_rendered_keys ),

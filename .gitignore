@@ -28,3 +28,15 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# UX gallery output (npm run ux:gallery); published to GitHub Pages by CI
+/ux-gallery/
+
+# Local agent / tool config — personal settings never belong in the public repo
+.claude/settings.local.json
+.codex/
+CLAUDE.local.md
+
+# Local environment files (secrets)
+.env
+.env.*

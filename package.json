@@ -1,6 +1,6 @@
 {
 	"name": "maestro",
-	"version": "1.10.0",
+	"version": "1.11.3",
 	"private": true,
 	"description": "Tooling for Maestro: The Inline Admin Menu Editor: wp-env, PHP integration tests, Playwright E2E.",
 	"scripts": {
@@ -22,19 +22,23 @@
 		"screenshots": "MAESTRO_CAPTURE=1 playwright test tests/e2e/specs/capture-screenshots.spec.ts tests/e2e/specs/capture-directory-screenshots.spec.ts tests/e2e/editor.spec.ts",
 		"preplayground": "bash bin/build.sh",
 		"playground": "npx @wp-playground/cli@latest server --mount-before-install=./build/maestro-menu-editor:/wordpress/wp-content/plugins/maestro-menu-editor --blueprint=playground/blueprint.json",
-		"assets:banners": "OUT_DIR=.wordpress-org python3 .wordpress-org/source/build_final.py"
+		"ux:gallery": "bash bin/ux-gallery.sh",
+		"assets:banners": "python3 .wordpress-org/source/build.py"
 	},
 	"devDependencies": {
-		"@axe-core/playwright": "^4.14.0",
-		"@playwright/test": "^1.64.1",
-		"@wordpress/env": "^12.0.0",
+		"@axe-core/playwright": "^4.14.1",
+		"@playwright/test": "^1.66.1",
+		"@wordpress/env": "^12.4.1",
 		"bootstrap-icons": "^1.13.2"
 	},
 	"overrides": {
 		"adm-zip": "^0.6.1",
 		"express": "^4.22.3",
+		"glob": "^14.0.7",
+		"isomorphic-git": "^1.38.6",
 		"js-yaml": {
 			"argparse": "^2.0.1"
-		}
+		},
+		"ws": "^8.23.1"
 	}
 }

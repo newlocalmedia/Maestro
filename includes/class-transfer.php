@@ -184,7 +184,10 @@ class Transfer {
 					$item[ $axis ] = array_values( array_intersect( $item[ $axis ], $roles ) );
 				}
 			}
-			if ( isset( $item['icon'] ) && ! Config::is_valid_icon( $item['icon'] ) ) {
+			// Every form Config::sanitize_icon() stores travels: a Dashicon, a
+			// data URI (Bootstrap, WordPress tab), a URL, "none" and an icon
+			// registry name (#287). This once let only Dashicons through.
+			if ( isset( $item['icon'] ) && '' === Config::icon_form( (string) $item['icon'] ) ) {
 				unset( $item['icon'] );
 				$report[] = array(
 					'code'      => 'invalid_icon',

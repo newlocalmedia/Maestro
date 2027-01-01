@@ -1,11 +1,11 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.9
-milestone_name: Client-Site Workflow
-status: in_progress
-stopped_at: "Phase 31 export/import merged in #263 (ebd1143); 1.10.0 release prepared, awaiting Dan's tag. Real VoiceOver and iPad acceptance remain open; browser simulations passed."
-last_updated: "2026-10-27T00:00:00.000Z"
-last_activity: "2026-10-27 — #263 merged; 1.10.0 release PR carries Phase 31, the #266 icon picker and the #268 RTL fix."
+milestone: v1.11
+milestone_name: Acceptance & Polish
+status: release_prep
+stopped_at: "v1.11.3 release PR open 2026-12-02 to ship 1.11.2 (never deployed) plus the #308 listing copy. Awaits merge, Dan's v1.11.3 tag and his deploy approval."
+last_updated: "2026-12-02T06:50:00.000Z"
+last_activity: "2026-12-02 — v1.11.3 release prep."
 progress:
   total_phases: 3
   completed_phases: 0
@@ -15,6 +15,62 @@ progress:
 ---
 
 # Project State
+
+## v1.11 — 2026-10-28
+
+v1.10.0 shipped to WordPress.org on 2026-10-27 (tag on `46bce57`). Dan chose
+1.11's scope on 2026-10-28: the WordPress 7.1 registry icon set, four polish
+phases and prep for his iPad, touch and VoiceOver passes. Plan:
+[milestones/v1.11-ROADMAP.md](milestones/v1.11-ROADMAP.md). #261 stays a
+separate prototype; #167/#168 stay watch-only.
+
+**Release prep — 1.11.3 (2026-12-02).** 1.11.1 and 1.11.2 never reached
+WordPress.org. `v1.11.1` was never tagged. The `v1.11.2` tag built the zip and
+GitHub Release, but its deploy job waited on the `wordpress-org` environment and
+was cancelled unapproved on 2026-11-30, so SVN still holds 1.11.0. The workflows
+are fine. 1.11.3 is the first release cut with changesets (#306) and ships the
+1.11.2 code plus the #308 listing copy in one deploy. After tagging, approve the
+deploy under the Release run's "Review deployments".
+
+**Release prep — 1.11.2 (2026-11-30).** Patch release for SVG icon sizing
+by viewBox grid, a 0.5 stroke (heavier lines) on Bootstrap's 194 outline icons with
+upgrade-on-read for saved ones, and #287 parts 1 and 2 (7.2 Dashicon SVGs in
+Reset and the picker), all in #300, plus the wp.org readme rewrite (#298), the "white label" tag (#301) and
+dev-dependency bumps (#288, #289, #293, #294). Dan chose to ship before WP 7.2
+final (Dec 8) after the 7.2-RC3 smoke test passed. `.wp-env.json` stays on
+7.1.3 until #296 lands. #287 part 3 is for 1.12. Dan pushes the `v1.11.2` tag.
+
+**Release prep — 1.11.1 (2026-11-17).** Patch release for the iPad touch fixes
+(#279), clean item names without count badges (#284) and the WordPress 7.2
+inline SVG icon preview and duplicate-icon fixes (#286). "Tested up to" moves
+to 7.2: the "Icon E2E (WordPress next)" job passed on main (run 44165632113)
+against WordPress `7.2-RC1-65560`. `.wp-env.json` stays on 7.1.3 until 7.2 is
+final. Issue #287 is a follow-up, not in this release. Dan pushes the
+`v1.11.1` tag.
+
+**Shipped — 1.11.0 (2026-10-29).** Dan tagged `v1.11.0` on `3296942`; release run 40880549320 built the GitHub Release and deployed to WordPress.org at 13:31Z. The follow-up docs PR recaptures screenshot 1 for the icon-only separator buttons.
+
+**Release prep — 1.11.0 (2026-10-28).** Phase 32 (registry icon set) merged in
+#275; Phases 33–36 (separators, stale-files notice, saved check, acceptance
+checklist) in #276. The release PR bumps every version and build stamp, adds
+the changelog and upgrade notice, and adds the eight new strings to the POT.
+Dan pushes the `v1.11.0` tag. Screenshot 1 (separator buttons now icon-only)
+still needs a recapture with `npm run screenshots`. Human acceptance is open:
+[milestones/v1.11-ACCEPTANCE.md](milestones/v1.11-ACCEPTANCE.md).
+
+## Current reconciliation — 2026-10-27
+
+v1.10.0 is cut: release PR #271 merged 2026-10-27 and awaits Dan's `v1.10.0`
+tag. It carries Phase 31 export/import (#263, which absorbed #264's recovery
+changes), the unified icon picker and SVG menu-icon colouring (#266, #172) and
+the RTL dialog-close fix (#268). Issue #216 is closed as shipped; #162 is closed
+as answered by #266. Selected-row prototype #261 remains a separate opt-in
+experiment (draft, own Playground link). Dan verified all five phone fixes on
+iPhone in portrait and landscape on 2026-10-26; see
+[iPhone issues](../docs/testing/iphone-issues.md). iPad and human screen-reader
+acceptance remain open.
+
+Historical progress notes below do not supersede this reconciliation.
 
 ## Release prep — 1.10.0 (2026-10-27)
 
@@ -27,22 +83,13 @@ screen-reader fixes in #263; a real VoiceOver and iPad pass remains Dan's.
 ## Phase 31 implementation — 2026-10-26
 
 1.9.0 shipped without export/import (tag `v1.9.0`, 2026-10-25). Phase 31 is in
-[#263](https://github.com/dknauss/Maestro/pull/263), now merged up with 1.9.0, #265 and #266-#268, for the next release. It includes
+[#263](https://github.com/newlocalmedia/Maestro/pull/263), now merged up with 1.9.0, #265 and #266-#268, for the next release. It includes
 private-rule preservation, fresh server-owned menu inventory, explicit
 analyze/apply, versioned JSON, canceled-reload recovery and full report
 downloads. Settings, and with it export/import, stays desktop-only (961px and up).
 See the [implementation plan](phases/31-config-export-import/31-IMPLEMENTATION-PLAN.md)
 and [verification record](phases/31-config-export-import/31-VERIFICATION.md).
 Codex's deep review found two issues, both fixed at `e2633c1` and re-reviewed clean. Real-device and screen-reader acceptance remain open.
-
-## Release prep — 1.9.0 (2026-10-24)
-
-Main after #260 (`d34a576`) is being cut as **1.9.0**. 1.8.0 was bumped in #242 but
-never tagged or released, so 1.9.0 carries visibility groups (Phase 27), the width
-follow-ups, "All other roles" (Phase 29), preview as a role (Phase 30) and the
-desktop and mobile polish (#256–#260). Phase 31 (export/import) follows in a later
-release, per the D5 recommendation; the release PR is Dan's confirmation of D5.
-The POT is regenerated. Real iPhone/iPad checks of #260 remain Dan's.
 
 ## Desktop UX refinement — 2026-10-24
 
@@ -64,9 +111,9 @@ See: .planning/PROJECT.md (updated 2026-07-03)
 implementation (#248 and #251). Real touch-device acceptance remains open.
 Main includes #251 (`9802065`).
 Dan passed all desktop human checks for Phases 27–29 on 2026-10-23, using
-main `312c8b7` (#244); its [post-merge CI](https://github.com/dknauss/Maestro/actions/runs/39914443207) passed. Phase 29
+main `312c8b7` (#244); its [post-merge CI](https://github.com/newlocalmedia/Maestro/actions/runs/39914443207) passed. Phase 29
 ("All other roles", #214) merged in #243 as `c940902`, including atomic refusal
-of over-limit bulk selections. [Post-merge CI](https://github.com/dknauss/Maestro/actions/runs/39909963498) passed. Phase 27's five plans are
+of over-limit bulk selections. [Post-merge CI](https://github.com/newlocalmedia/Maestro/actions/runs/39909963498) passed. Phase 27's five plans are
 on main: #242 included the commits from #241, which is superseded. Phase 30
 (view-as-role) is implemented through #251; Phase 31 (export/import) is unplanned.
 Release sequence: width v1.7.0, profiles v1.8.0 (release code merged in #242),
@@ -574,7 +621,7 @@ Recent decisions affecting current work:
   **This gates `configurable-admin-menu-width`**, which must "respect folded
   mode" while edit mode currently refuses it — design those together or the
   width work inherits an unstated conflict. Captured in
-  `todos/pending/2026-08-10-toolbar-height-and-collapse-menu-parity.md`
+  `todos/completed/2026-08-10-toolbar-height-and-collapse-menu-parity.md`
 
 - **Persistent saved-state indicator** — the save status is event feedback that
   self-erases after 2s (`maestro.js` ~L1748), so seconds after a rename commits
@@ -791,7 +838,7 @@ re-opening either question:**
   icon opening a modal (Profiles, Settings); per-item stays in the per-item
   panel; **no wp-admin settings page, ever**; two icons is the budget.
 - The fold story, recorded in
-  `todos/pending/2026-08-10-toolbar-height-and-collapse-menu-parity.md` — edit
+  `todos/completed/2026-08-10-toolbar-height-and-collapse-menu-parity.md` — edit
   mode keeps forcing unfold, but `#collapse-menu` stops pretending to work. The
   "fold versus width conflict" flagged on 2026-08-09 was mis-framed and is
   **withdrawn**: `160px` is just hardcoded in three places.

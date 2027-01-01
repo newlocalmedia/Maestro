@@ -42,14 +42,23 @@ class Assets {
 	private $bootstrap_srcs = null;
 
 	/**
+	 * The WordPress icon set, read from core's icon registry on 7.1+.
+	 *
+	 * @var Registry_Icons
+	 */
+	private $registry_icons;
+
+	/**
 	 * Store dependencies and register the enqueue hook.
 	 *
-	 * @param Config $config Shared config.
-	 * @param Replay $replay Shared replay engine (for pristine + model).
+	 * @param Config              $config         Shared config.
+	 * @param Replay              $replay         Shared replay engine (for pristine + model).
+	 * @param Registry_Icons|null $registry_icons The registry icon set; one is made when omitted.
 	 */
-	public function __construct( Config $config, Replay $replay ) {
-		$this->config = $config;
-		$this->replay = $replay;
+	public function __construct( Config $config, Replay $replay, $registry_icons = null ) {
+		$this->config         = $config;
+		$this->replay         = $replay;
+		$this->registry_icons = $registry_icons instanceof Registry_Icons ? $registry_icons : new Registry_Icons();
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 	}
 
@@ -269,6 +278,8 @@ class Assets {
 					'roles'     => Preview::previewable_roles(),
 				),
 				'iconSets'           => $this->icon_sets(),
+				// #287: WordPress 7.2+ draws these Dashicons as inline SVG.
+				'adminSvgIcons'      => self::admin_svg_icons(),
 				'config'             => $this->editor_config(),
 				'menu'               => $this->with_icon_sets( $this->replay->get_menu_model() ),
 				// Separator slugs in rendered order; the editor pairs them with
@@ -288,6 +299,8 @@ class Assets {
 				'i18n'               => array(
 					'saving'               => __( 'Saving…', 'maestro-menu-editor' ),
 					'saved'                => __( 'Saved', 'maestro-menu-editor' ),
+					/* translators: Tooltip and accessible name of the check that stays in the editor toolbar after a save. */
+					'allSaved'             => __( 'All changes saved', 'maestro-menu-editor' ),
 					'saveError'            => __( 'Save failed. Retrying on next change.', 'maestro-menu-editor' ),
 					'dismissSaveError'     => __( 'Dismiss save error', 'maestro-menu-editor' ),
 					'modeLabel'            => __( 'Edit mode', 'maestro-menu-editor' ),
@@ -307,6 +320,8 @@ class Assets {
 					'addSeparator'         => __( 'Add separator below', 'maestro-menu-editor' ),
 					'removeSeparator'      => __( 'Remove separator', 'maestro-menu-editor' ),
 					'separatorAdded'       => __( 'Separator added', 'maestro-menu-editor' ),
+					/* translators: Spoken when a move is refused because WordPress would hide a separator there. */
+					'separatorWouldHide'   => __( 'Not moved. WordPress hides a separator next to another separator or at the end of the menu.', 'maestro-menu-editor' ),
 					'separatorRemoved'     => __( 'Separator removed', 'maestro-menu-editor' ),
 					'resetAll'             => __( 'Reset all', 'maestro-menu-editor' ),
 					/* translators: Heading for the role-checkbox group that hides THIS menu item (parent or submenu row). */
@@ -435,10 +450,14 @@ class Assets {
 					'tourStep1'            => __( 'Click any menu item to edit it right here on the menu.', 'maestro-menu-editor' ),
 					'tourStep2'            => __( 'Type a new name for the selected item here.', 'maestro-menu-editor' ),
 					'tourStep3'            => __( 'Reorder items by dragging — or use the up and down arrows.', 'maestro-menu-editor' ),
-					'tourStepIcon'         => __( 'Change the item\'s icon. Pick one from Dashicons or Bootstrap, or choose no icon.', 'maestro-menu-editor' ),
+					'tourStepIcon'         => Registry_Icons::available()
+						? __( 'Change the item\'s icon. Pick one from Dashicons, Bootstrap or WordPress, or choose no icon.', 'maestro-menu-editor' )
+						: __( 'Change the item\'s icon. Pick one from Dashicons or Bootstrap, or choose no icon.', 'maestro-menu-editor' ),
 					'tourRowRename'        => __( 'Rename the selected item in place: use the pencil, press Enter on the selected row, or press F2.', 'maestro-menu-editor' ),
 					'tourRowMove'          => __( 'Reorder items by dragging, or move the selected item with these arrows.', 'maestro-menu-editor' ),
-					'tourRowIcon'          => __( 'Click the selected item\'s icon to change it. Pick one from Dashicons or Bootstrap, or choose no icon.', 'maestro-menu-editor' ),
+					'tourRowIcon'          => Registry_Icons::available()
+						? __( 'Click the selected item\'s icon to change it. Pick one from Dashicons, Bootstrap or WordPress, or choose no icon.', 'maestro-menu-editor' )
+						: __( 'Click the selected item\'s icon to change it. Pick one from Dashicons or Bootstrap, or choose no icon.', 'maestro-menu-editor' ),
 					'tourRowMore'          => __( 'More holds Visibility, Reset item and Add separator below for the selected item.', 'maestro-menu-editor' ),
 					'tourStepVisibility'   => __( 'Hide the item from chosen roles or people. Everyone else still sees it.', 'maestro-menu-editor' ),
 					'tourStepResetItem'    => __( 'Undo every change to just this item.', 'maestro-menu-editor' ),
@@ -472,6 +491,8 @@ class Assets {
 					'transferReload'       => __( 'Reload editor', 'maestro-menu-editor' ),
 					'transferUncertain'    => __( 'No reply arrived, so the import may or may not have been saved. Reload the editor before making more changes.', 'maestro-menu-editor' ),
 					'transferReport'       => __( 'Download full report', 'maestro-menu-editor' ),
+					/* translators: 1: number of report entries listed on screen (50). 2: total number of entries in the import report. */
+					'transferReportMore'   => __( 'Showing the first %1$d of %2$d entries. Download the full report to see them all.', 'maestro-menu-editor' ),
 					'transferDrops'        => __( 'Not applied:', 'maestro-menu-editor' ),
 					'transferFileRequired' => __( 'Choose a configuration file first.', 'maestro-menu-editor' ),
 					'menuWidth'            => __( 'Menu width', 'maestro-menu-editor' ),
@@ -491,6 +512,24 @@ class Assets {
 					'menuWidthValue'       => __( '%d pixels', 'maestro-menu-editor' ),
 				),
 			)
+		);
+
+		// Phase 34: catch editor files a browser cached from an older release.
+		// Inline, so it arrives with the page and cannot itself be stale; it
+		// runs after maestro.js, even if a stale maestro.js throws.
+		$check = (string) file_get_contents( MAESTRO_DIR . 'assets/maestro-build-check.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local plugin file, not a remote request.
+		wp_add_inline_script(
+			'maestro',
+			'window.maestroBuildCheck = ' . wp_json_encode(
+				array(
+					'version'   => MAESTRO_VERSION,
+					'title'     => __( 'The menu editor\'s files in this browser are from an older version of Maestro. Reload to update them.', 'maestro-menu-editor' ),
+					/* translators: Button that refetches the menu editor's cached files and reloads the page. */
+					'reload'    => __( 'Reload', 'maestro-menu-editor' ),
+					'reloading' => __( 'Reloading…', 'maestro-menu-editor' ),
+				)
+			) . ";\n" . $check,
+			'after'
 		);
 	}
 
@@ -614,8 +653,9 @@ class Assets {
 	}
 
 	/**
-	 * The picker set an icon value belongs to: 'dashicons', 'bootstrap', or ''
-	 * for no icon and for anything a plugin supplied itself.
+	 * The picker set an icon value belongs to: 'dashicons', 'bootstrap',
+	 * 'registry' (WordPress's icon registry, 7.1+), or '' for no icon and for anything
+	 * a plugin supplied itself.
 	 *
 	 * @param string $icon Icon value from $menu[6].
 	 * @return string
@@ -625,6 +665,10 @@ class Assets {
 		if ( 'dashicon' === Config::icon_form( $icon ) ) {
 			return 'dashicons';
 		}
+		if ( Config::is_icon_name( $icon ) ) {
+			// A registry name (#287) the WordPress tab can show.
+			return $this->registry_icons->has( $icon ) ? 'registry' : '';
+		}
 		if ( 0 !== strpos( $icon, 'data:image/svg+xml;base64,' ) ) {
 			return '';
 		}
@@ -633,7 +677,51 @@ class Assets {
 			$srcs                 = isset( $file['icons'] ) && is_array( $file['icons'] ) ? array_column( $file['icons'], 'src' ) : array();
 			$this->bootstrap_srcs = array_fill_keys( $srcs, true );
 		}
-		return isset( $this->bootstrap_srcs[ $icon ] ) ? 'bootstrap' : '';
+		if ( isset( $this->bootstrap_srcs[ $icon ] ) ) {
+			return 'bootstrap';
+		}
+		return $this->registry_icons->has( $icon ) ? 'registry' : '';
+	}
+
+	/**
+	 * The inline SVG WordPress 7.2+ draws for each Dashicon it has replaced,
+	 * or empty lists before 7.2 (#287).
+	 *
+	 * Core's menu-header.php maps a `dashicons-*` value to its `core-admin`
+	 * replacement with WP_Icons_Registry::get_admin_icon_name_for_dashicon()
+	 * and prints wp_get_icon()'s SVG. The editor's live preview and the
+	 * picker's Dashicons tab can only draw the font glyph, so the edit
+	 * payload carries the same SVG for every Dashicon in the picker that has
+	 * one (140 on 7.2, drawn by 115 icons). `names` maps a Dashicon class to
+	 * its icon name and `svgs` holds each SVG once. The registry sanitises
+	 * every SVG to <svg>, <path> and <polygon>.
+	 *
+	 * @return array{names: array<string, string>, svgs: array<string, string>}
+	 */
+	public static function admin_svg_icons() {
+		$out = array(
+			'names' => array(),
+			'svgs'  => array(),
+		);
+		if ( ! function_exists( 'wp_get_icon' ) || ! class_exists( 'WP_Icons_Registry' ) || ! method_exists( 'WP_Icons_Registry', 'get_admin_icon_name_for_dashicon' ) ) {
+			return $out;
+		}
+		$registry = \WP_Icons_Registry::get_instance();
+		foreach ( require MAESTRO_DIR . 'includes/icons-dashicons.php' as $cls ) {
+			$name = $registry->get_admin_icon_name_for_dashicon( $cls );
+			if ( ! is_string( $name ) || '' === $name ) {
+				continue;
+			}
+			if ( ! isset( $out['svgs'][ $name ] ) ) {
+				$svg = wp_get_icon( $name );
+				if ( ! is_string( $svg ) || '' === $svg ) {
+					continue;
+				}
+				$out['svgs'][ $name ] = $svg;
+			}
+			$out['names'][ $cls ] = $name;
+		}
+		return $out;
 	}
 
 	/**
@@ -648,10 +736,16 @@ class Assets {
 	 * first time its tab opens, so ~350 KB of data-URIs never ride in the
 	 * edit-mode payload, and the versioned URL lets the browser cache it.
 	 *
+	 * The WordPress set (7.1+) is also a `url`: Maestro's /icons route, which
+	 * reads core's icon registry, so it includes icons other plugins register.
+	 * `rest` tells the picker to send the REST nonce with that request. On
+	 * 7.2+ its core icons also carry a `name`, which the picker stores in
+	 * place of the data-URI (#287); Config::sanitize_icon() accepts both.
+	 *
 	 * @return array
 	 */
 	private function icon_sets() {
-		return array(
+		$sets = array(
 			array(
 				'id'    => 'dashicons',
 				'label' => __( 'Dashicons', 'maestro-menu-editor' ),
@@ -674,5 +768,15 @@ class Assets {
 				'url'   => add_query_arg( 'ver', MAESTRO_VERSION, MAESTRO_URL . 'assets/icons-bootstrap.json' ),
 			),
 		);
+		if ( Registry_Icons::available() ) {
+			$sets[] = array(
+				'id'    => 'registry',
+				'label' => __( 'WordPress', 'maestro-menu-editor' ),
+				'type'  => 'data',
+				'url'   => esc_url_raw( rest_url( Rest::NS . '/icons' ) ),
+				'rest'  => true,
+			);
+		}
+		return $sets;
 	}
 }

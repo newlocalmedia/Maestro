@@ -60,6 +60,32 @@ class TransferTest extends TestCase {
 		$this->assertArrayNotHasKey( 'edit.php>shared', $r['config']['items'] );
 		$this->assertCount( 2, $r['report'] );
 	}
+	public function test_every_stored_icon_form_survives_import() {
+		$rows = array();
+		$icons = array(
+			'a.php' => 'dashicons-admin-post',
+			'b.php' => 'data:image/svg+xml;base64,PHN2Zy8+',
+			'c.php' => 'https://cdn.example.com/i.png',
+			'd.php' => 'none',
+			'e.php' => 'core-admin/pin',
+		);
+		foreach ( array_keys( $icons ) as $slug ) {
+			$rows[] = array( '', '', $slug );
+		}
+		$rows[] = array( '', '', 'f.php' );
+		$i = Transfer::inventory( $rows, array() );
+		$c = $this->config();
+		foreach ( $icons as $slug => $icon ) {
+			$c['items'][ $slug ] = array( 'icon' => $icon );
+		}
+		$c['items']['f.php'] = array( 'icon' => 'javascript:alert(1)' );
+		$r = Transfer::reconcile( $c, $i, array() );
+		foreach ( $icons as $slug => $icon ) {
+			$this->assertSame( $icon, $r['config']['items'][ $slug ]['icon'], $slug );
+		}
+		$this->assertArrayNotHasKey( 'f.php', $r['config']['items'] );
+		$this->assertSame( array( array( 'code' => 'invalid_icon', 'reference' => 'f.php' ) ), $r['report'] );
+	}
 	public function test_new_separators_survive_but_removing_real_items_is_reported() {
 		$i = Transfer::inventory( array( array( '', '', 'edit.php' ), array( '', '', 'separator1', '', 'wp-menu-separator' ) ), array() );
 		$c = $this->config();

@@ -42,6 +42,27 @@ test( 'review reports absent menus and applies only after explicit import, then 
 	await expect( page.locator( '#menu-posts .wp-menu-name' ) ).toContainText( 'Imported articles' );
 } );
 
+test( 'a reviewed file grows Settings upward, clear of the toolbar', async ( { page } ) => {
+	await page.setViewportSize( { width: 1440, height: 900 } );
+	await openSettings( page );
+	await page.locator( '.maestro-transfer-file' ).setInputFiles( { name: 'menu.json', mimeType: 'application/json', buffer: Buffer.from( file( { 'edit.php': { title: 'Imported articles' }, 'missing-source.php': { title: 'Missing' } } ) ) } );
+	await page.getByRole( 'button', { name: 'Review file', exact: true } ).click();
+	const importBtn = page.getByRole( 'button', { name: 'Import configuration', exact: true } );
+	await expect( importBtn ).toBeVisible();
+	// The report and Import used to run down over the toolbar and past the
+	// screen. Re-anchored, the dialog ends above the gear that opened it.
+	const dialog = page.getByRole( 'dialog', { name: 'Settings', exact: true } );
+	const gearTop = ( await page.locator( '.maestro-settings-btn' ).boundingBox() )!.y;
+	await expect.poll( async () => {
+		const b = ( await dialog.boundingBox() )!;
+		return b.y >= 0 && b.y + b.height <= gearTop;
+	} ).toBe( true );
+	await importBtn.scrollIntoViewIfNeeded();
+	const btn = ( await importBtn.boundingBox() )!;
+	expect( btn.y + btn.height ).toBeLessThanOrEqual( gearTop );
+	expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+} );
+
 test( 'malformed files cannot reset configuration', async ( { page } ) => {
 	await openSettings( page );
 	await page.locator( '.maestro-transfer-file' ).setInputFiles( { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from( '{}' ) } );
@@ -129,6 +150,9 @@ test( 'a file exported from a different real site adapts to the destination', as
 		await expect( page.locator( '.maestro-transfer-result' ) ).toContainText( 'source_client' );
 		await page.getByRole( 'button', { name: 'Import configuration', exact: true } ).click();
 		await expect( page.locator( '#menu-posts .wp-menu-name' ) ).toContainText( 'Client articles' );
+		// The import reloads the page. The menu renders early, but maestroData is
+		// printed in the footer, so wait for it before reading the stored config.
+		await page.waitForFunction( () => ( window as any ).maestroData );
 		const stored = await page.evaluate( async () => {
 			const d = ( window as any ).maestroData;
 			return ( await ( await fetch( d.restUrl, { headers: { 'X-WP-Nonce': d.nonce } } ) ).json() ).config;
@@ -218,6 +242,18 @@ test( 'large drop reports can be downloaded in full', async ( { page } ) => {
 	expect( report.map( row => row.reference ) ).toEqual( Object.keys( missing ) );
 	expect( report.every( row => typeof row.code === 'string' ) ).toBe( true );
 	await expect( page.locator( '.maestro-transfer-result li' ) ).toHaveCount( 50 );
+	const hint = page.locator( '.maestro-transfer-truncated' );
+	await expect( hint ).toHaveText( 'Showing the first 50 of 60 entries. Download the full report to see them all.' );
+	await expect( page.getByRole( 'button', { name: 'Download full report', exact: true } ) ).toHaveAccessibleDescription( /Showing the first 50 of 60 entries/ );
+} );
+
+test( 'short drop reports show every entry and no truncation hint', async ( { page } ) => {
+	await openSettings( page );
+	await page.locator( '.maestro-transfer-file' ).setInputFiles( { name: 'menu.json', mimeType: 'application/json', buffer: Buffer.from( file( { 'gone.php': { title: 'Gone' } } ) ) } );
+	await page.getByRole( 'button', { name: 'Review file', exact: true } ).click();
+	await expect( page.locator( '.maestro-transfer-result li' ) ).toHaveCount( 1 );
+	await expect( page.locator( '.maestro-transfer-truncated' ) ).toHaveCount( 0 );
+	await expect( page.getByRole( 'button', { name: 'Download full report', exact: true } ) ).not.toHaveAttribute( 'aria-describedby', /./ );
 } );
 
 test( 'transfer is keyboard operable and has no axe violations', async ( { page } ) => {

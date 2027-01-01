@@ -17,6 +17,10 @@
  *
  * jQuery is used only for the sortable drag layer.
  */
+// This file's release. bin/prep-release.sh keeps it equal to MAESTRO_VERSION;
+// maestro-build-check.js compares them to catch a stale cached copy.
+window.maestroBuild = '1.11.3';
+
 ( function ( $ ) {
 	'use strict';
 
@@ -25,6 +29,30 @@
 	}
 
 	var D = window.maestroData;
+
+	// WordPress 7.2+ draws many Dashicons as inline SVG (menu-header.php). The
+	// server sends that SVG per Dashicon class (Assets::admin_svg_icons()), so
+	// the preview and the picker can show what the menu will (#287).
+	function coreSvgFor( icon ) {
+		var map = D.adminSvgIcons;
+		var has = Object.prototype.hasOwnProperty;
+		if ( ! map || ! map.names || ! map.svgs || typeof icon !== 'string' || ! has.call( map.names, icon ) ) {
+			return '';
+		}
+		var name = map.names[ icon ];
+		return has.call( map.svgs, name ) ? map.svgs[ name ] : '';
+	}
+	// The same SVG for an icon registry name (#287), when the payload has it.
+	function coreSvgForName( name ) {
+		var map = D.adminSvgIcons;
+		if ( ! map || ! map.svgs || typeof name !== 'string' || ! Object.prototype.hasOwnProperty.call( map.svgs, name ) ) {
+			return '';
+		}
+		return map.svgs[ name ];
+	}
+	// Icon registry name -> its data URI, learnt from the picker's WordPress
+	// tab, so the preview can paint a name the payload has no SVG for (#287).
+	var registryNameSrcs = Object.create( null );
 	var I = D.i18n;
 
 	// Flat working model: slug -> { title, icon, hiddenRoles, isSub, parent? }.
@@ -35,6 +63,8 @@
 	var panel = {};        // references into the shared panel
 	var statusEl = null;   // status indicator span
 	var statusDismiss = null; // × that hides a stuck save error (the error itself stays)
+	var savedMark = null;     // muted ✓ that stays once the "Saved" bubble fades (Phase 35)
+	var hasSaved  = false;    // a save has succeeded this session; before that, no ✓
 	var saveTimer = null;
 	var saveInFlight = false;  // a full-replace POST is currently running
 	var savePending = false;   // another change arrived mid-flight; save again on land
@@ -42,6 +72,12 @@
 	var lastSaveOk = true;     // outcome of the last settled save (role preview waits on it)
 	var savedClearTimer = null; // reverts the transient "Saved" tile back to idle
 	var groupIdSeq = 0;    // monotonic counter for unique role-group heading ids
+	// Top-level slug -> the icon value the row was rendered with on page load
+	// (Replay's result, so a saved override, else core's own). Lets the icon
+	// preview hand back core's exact markup when the icon returns to it.
+	var renderedIcons = Object.create( null );
+	// div.wp-menu-image -> its markup as first rendered. See snapshotIcon().
+	var iconSnapshots = typeof WeakMap === 'function' ? new WeakMap() : null;
 	// Core/plugin separators the user removed. A removed row is not rendered,
 	// so it cannot be read back from the DOM; carry the stored list forward.
 	var removedSeparators = ( ( D.config && D.config.removed_separators ) || [] ).slice();
@@ -406,6 +442,7 @@
 		trackMenuWidth();
 
 		D.menu.forEach( function ( node ) {
+			renderedIcons[ node.slug ] = node.icon || '';
 			model[ node.slug ] = {
 				title: node.title,
 				icon: node.icon,
@@ -556,6 +593,42 @@
 		return !! ( next && ! next.classList.contains( 'maestro-separator' ) );
 	}
 
+	// The top-level order a save stores: the rendered rows, plus the stored
+	// separators core trimmed (carrySeparators).
+	function carriedTopOrder( domOrder, added ) {
+		return window.maestroLogic.carrySeparators( {
+			domOrder:    domOrder,
+			domAdded:    added,
+			storedOrder: ( D.config && D.config.top_order ) || [],
+			storedAdded: ( D.config && D.config.separators ) || [],
+			known:       D.knownSeparators || [],
+			removed:     removedSeparators.concat( droppedSeparators ),
+			prefix:      D.separatorPrefix
+		} );
+	}
+
+	// Which of these top-level slugs are separators, rendered or not.
+	function separatorSet( slugs ) {
+		var known = Object.create( null );
+		( D.knownSeparators || [] ).forEach( function ( k ) { known[ k ] = true; } );
+		var set = Object.create( null );
+		slugs.forEach( function ( slug ) {
+			var li = liForKey( slug );
+			if ( isAddedSeparator( slug ) || known[ slug ] || ( li && li.classList.contains( 'maestro-separator' ) ) ) {
+				set[ slug ] = true;
+			}
+		} );
+		return set;
+	}
+
+	// Would this top-level order make core hide a separator that shows now?
+	// Such a separator stays in the config but can be neither seen nor removed.
+	function hidesASeparator( before, after ) {
+		var isSep = separatorSet( after );
+		return window.maestroLogic.separatorsCoreDrops( after, isSep ).length >
+			window.maestroLogic.separatorsCoreDrops( before, isSep ).length;
+	}
+
 	function addSeparatorBelow() {
 		var m = selectedKey && model[ selectedKey ];
 		if ( ! m || m.isSub || m.isSeparator || ! canAddSeparatorBelow( selectedKey ) ) { return; }
@@ -584,13 +657,26 @@
 		var rows = topRows();
 		var prev = li ? rows[ rows.indexOf( li ) - 1 ] || rows[ rows.indexOf( li ) + 1 ] : null;
 
+		// A stored separator core trimmed in this same place would take this
+		// one's spot on the next load, so Remove would look like it did nothing.
+		// It goes too.
+		var domOrder = rows.map( function ( r ) { return r.dataset.maestroSlug; } );
+		var rendered = Object.create( null );
+		domOrder.forEach( function ( k ) { rendered[ k ] = true; } );
+		var order = carriedTopOrder( domOrder, domOrder.filter( isAddedSeparator ) ).order;
+		var gone  = [ slug ].concat(
+			window.maestroLogic.separatorsHiddenWith( slug, order, rendered, separatorSet( order ) )
+		);
+
 		// One Maestro added simply stops being listed; an existing row has to be
 		// named so replay drops it on later loads.
-		if ( isAddedSeparator( slug ) ) {
-			droppedSeparators.push( slug );
-		} else if ( removedSeparators.indexOf( slug ) === -1 ) {
-			removedSeparators.push( slug );
-		}
+		gone.forEach( function ( id ) {
+			if ( isAddedSeparator( id ) ) {
+				if ( droppedSeparators.indexOf( id ) === -1 ) { droppedSeparators.push( id ); }
+			} else if ( removedSeparators.indexOf( id ) === -1 ) {
+				removedSeparators.push( id );
+			}
+		} );
 		if ( li ) { li.remove(); }
 		delete model[ slug ];
 		selectedKey = null;
@@ -730,6 +816,12 @@
 			return;
 		}
 
+		// Same rule as Add separator: never leave a separator where core hides it.
+		if ( ! m.isSub && hidesASeparator( currentKeys, newOrder ) ) {
+			speak( I.separatorWouldHide, 'assertive' );
+			return;
+		}
+
 		// Physically move ONLY the selected node by one position. All other nodes —
 		// including li.wp-menu-separator and any non-maestro-item children — stay put.
 		var selectedNode = liForKey( selectedKey );
@@ -805,11 +897,13 @@
 		// Tab-reachable). No aria-keyshortcuts advertised — Alt+Arrow was macOS-broken.
 		populatePanel( key );
 		closePopovers();
-		// A separator has no rename field; its first real control is Remove.
-		// With row controls on, any other row carries its own controls, so
+		// A separator has no rename field. Focus goes to ▲, never Remove: a
+		// second Enter would otherwise delete it, and a removed core separator
+		// only comes back with Reset All.
+		// With row controls on, every row carries its own controls, so
 		// focus stays on the row and Tab reaches them next: nothing jumps to
 		// the toolbar, and a tap on a phone does not raise the keyboard.
-		var focusTarget = rowCtl ? ( li.querySelector( 'a' ) || li ) : ( model[ key ].isSeparator ? panel.removeSepBtn : panel.rename );
+		var focusTarget = rowCtl ? ( li.querySelector( 'a' ) || li ) : ( model[ key ].isSeparator ? panel.moveUp : panel.rename );
 		if ( opts.focusPanel && rowCtl && ! model[ key ].isSeparator ) {
 			speak( I.rowSelected.replace( '%s', function () { return model[ key ].title; } ) );
 		}
@@ -1312,14 +1406,20 @@
 			var scheme = window.getComputedStyle( current );
 			bar.style.setProperty( '--maestro-menu-accent', scheme.backgroundColor );
 		}
+		// The menu's own text colour, for the edit-mode separator rule: a fixed
+		// near-white vanished on light schemes (Light's menu is #e5e5e5).
+		var idleLink = document.querySelector( '#adminmenu > li.menu-top:not(.current):not(.wp-has-current-submenu) > a' );
+		var menuEl   = document.getElementById( 'adminmenu' );
+		if ( idleLink && menuEl ) {
+			menuEl.style.setProperty( '--maestro-menu-text', window.getComputedStyle( idleLink ).color );
+		}
 
-		// Transient save-status — aria-live, empty at idle so no announcement fires.
-		// Floats above the toolbar: visible state text and a shape cue, announced
-		// through the live region without reserving an empty toolbar column.
+		// Transient save-status. Floats above the toolbar: visible state text and
+		// a shape cue, without reserving an empty toolbar column. It is not a
+		// live region: setStatus() announces Saved and Save failed through
+		// speak(), and a live region here as well made each save heard twice
+		// (v1.11 Phase 35). "Saving…" stays visual only.
 		statusEl = el( 'span', 'maestro-status maestro-status-idle' );
-		statusEl.setAttribute( 'role', 'status' );
-		statusEl.setAttribute( 'aria-live', 'polite' );
-		statusEl.setAttribute( 'aria-atomic', 'true' );
 		statusEl.appendChild( el( 'span', 'maestro-status-text' ) );
 		bar.appendChild( statusEl );
 
@@ -1327,7 +1427,7 @@
 		// the page corner for a long time. The × hides the bubble only: the
 		// error state and lastSaveOk stand, so Preview still refuses, and the
 		// next setStatus() (another edit, or another failure) shows it again.
-		// A sibling, not a child, so the live region never announces it.
+		// A sibling, not a child, so it never reads as part of the status text.
 		statusDismiss = el( 'button', 'button-link maestro-status-dismiss', '\u00d7' );
 		statusDismiss.type = 'button';
 		statusDismiss.hidden = true;
@@ -1423,7 +1523,7 @@
 
 		var addSepBtn = el( 'button', 'button maestro-add-separator' );
 		addSepBtn.type = 'button';
-		iconButton( addSepBtn, 'dashicons-minus', I.addSeparator );
+		iconButton( addSepBtn, 'dashicons-editor-insertmore', I.addSeparator );
 		addSepBtn.addEventListener( 'click', function ( e ) {
 			e.preventDefault();
 			addSeparatorBelow();
@@ -1514,6 +1614,17 @@
 		}
 		var preview = buildPreviewPicker();
 		if ( preview ) { right.appendChild( preview ); }
+
+		// Standing reassurance, as the block editor gives: once a save lands
+		// and its bubble fades, a muted ✓ stays until the next change. Never
+		// before the first save, which would claim something that did not
+		// happen. Saves are announced by speak(); this is for the eye.
+		savedMark = el( 'span', 'maestro-saved-mark dashicons dashicons-yes' );
+		savedMark.setAttribute( 'role', 'img' );
+		savedMark.setAttribute( 'aria-label', I.allSaved );
+		savedMark.title = I.allSaved;
+		savedMark.hidden = true;
+		right.appendChild( savedMark );
 		right.appendChild( settings );
 		right.appendChild( help );
 		right.appendChild( resetAll );
@@ -1780,7 +1891,10 @@
 		// its SVG as a mask in the cell's text colour so both tabs match.
 		function addCells( set, panel, icons ) {
 			icons.forEach( function ( ic ) {
-				var id = ic.id || ic.src; // A data set stores the data-URI itself.
+				// A data set stores the data-URI itself, or, for WordPress's
+				// own icons on 7.2+, the icon's registry name (#287).
+				var id = ic.name || ic.id || ic.src;
+				if ( ic.name && ic.src ) { registryNameSrcs[ ic.name ] = ic.src; }
 				var b  = el( 'button', 'maestro-icon-cell' );
 				b.type = 'button';
 				b.title = ic.label;
@@ -1791,12 +1905,18 @@
 					b.classList.add( 'is-current' );
 					b.setAttribute( 'aria-pressed', 'true' );
 				}
-				var glyph = el( 'span', set.type === 'class' ? 'dashicons ' + ic.class : 'maestro-icon-mask' );
+				var coreSvg = set.type === 'class' ? coreSvgFor( ic.class ) : '';
+				var glyph = el( 'span', set.type !== 'class' ? 'maestro-icon-mask' : ( coreSvg ? 'maestro-icon-svg' : 'dashicons ' + ic.class ) );
 				glyph.setAttribute( 'aria-hidden', 'true' );
 				if ( set.type === 'class' ) {
 					b.dataset.maestroIcon = ic.class;
+					if ( coreSvg ) {
+						// Core's own registry SVG, sanitised to svg/path/polygon.
+						glyph.innerHTML = coreSvg;
+					}
 				} else {
-					glyph.style.setProperty( '--maestro-icon', 'url("' + id + '")' );
+					glyph.style.setProperty( '--maestro-icon', 'url("' + ( ic.src || id ) + '")' );
+					glyph.style.setProperty( '--maestro-icon-size', window.maestroLogic.maskIconSize( ic.src || id ) + 'px' );
 				}
 				b.appendChild( glyph );
 				b.addEventListener( 'click', function ( e ) { e.preventDefault(); choose( id, set.id ); } );
@@ -1804,9 +1924,10 @@
 			} );
 		}
 
-		// A set with a `url` (Bootstrap) is fetched the first time its tab opens,
-		// so its few hundred KB of data-URIs stay out of every edit-mode page.
-		// The promise is kept on the set, so reopening the picker reuses it.
+		// A set with a `url` (Bootstrap, WordPress) is fetched the first time its
+		// tab opens, so its data-URIs stay out of every edit-mode page. The
+		// promise is kept on the set, so reopening the picker reuses it. A
+		// `rest` set is Maestro's own route, which needs the REST nonce.
 		function loadSet( set, panel ) {
 			if ( ! set.url || panel.dataset.maestroLoaded ) { return; }
 			panel.dataset.maestroLoaded = '1';
@@ -1820,7 +1941,9 @@
 			}
 			status.textContent = I.iconLoading;
 			if ( ! set.request ) {
-				set.request = window.fetch( set.url, { credentials: 'same-origin' } ).then( function ( r ) {
+				var opts = { credentials: 'same-origin' };
+				if ( set.rest ) { opts.headers = { 'X-WP-Nonce': D.nonce }; }
+				set.request = window.fetch( set.url, opts ).then( function ( r ) {
 					if ( ! r.ok ) { throw new Error( r.status ); }
 					return r.json();
 				} );
@@ -2250,15 +2373,26 @@
 			document.body.appendChild( a ); a.click(); a.remove();
 			setTimeout( function () { URL.revokeObjectURL( url ); }, 1000 );
 		}
+		var REPORT_LIMIT = 50;
 		function show( message, report ) {
 			result.textContent = message;
 			if ( report && report.length ) {
 				result.appendChild( el( 'p', '', I.transferDrops ) );
 				var list = el( 'ul' );
-				report.slice( 0, 50 ).forEach( function ( row ) { list.appendChild( el( 'li', '', row.reference ) ); } );
+				report.slice( 0, REPORT_LIMIT ).forEach( function ( row ) { list.appendChild( el( 'li', '', row.reference ) ); } );
 				result.appendChild( list );
+				// Say when the list is cut off, and tie the hint to the download
+				// button so it is read with the button, not only seen above it.
+				var hint = window.maestroLogic.transferReportHint( I.transferReportMore, REPORT_LIMIT, report.length );
 				var download = el( 'button', 'button', I.transferReport );
 				download.type = 'button';
+				if ( hint ) {
+					var note = el( 'p', 'maestro-transfer-truncated', hint );
+					note.id = 'maestro-transfer-truncated';
+					result.appendChild( note );
+					download.setAttribute( 'aria-describedby', note.id );
+					message += ' ' + hint;
+				}
 				download.addEventListener( 'click', function () { downloadJson( report, 'maestro-import-report.json' ); } );
 				result.appendChild( download );
 			}
@@ -2697,6 +2831,11 @@
 			dragging = e.pointerId;
 			h.setPointerCapture( e.pointerId );
 			document.body.classList.add( 'maestro-resizing' );
+			// Where on the handle the drag started, measured from the menu's
+			// edge. On touch screens the handle reaches 20px past the edge, so
+			// without this the menu would jump to the finger on the first move.
+			var startRect = wrap.getBoundingClientRect();
+			var grab = e.clientX - ( rtl ? startRect.left : startRect.right );
 
 			function move( ev ) {
 				if ( ev.pointerId !== dragging ) { return; }
@@ -2707,7 +2846,7 @@
 					return;
 				}
 				var r = wrap.getBoundingClientRect();
-				var w = window.maestroLogic.menuWidthFromPointer( ev.clientX, r, rtl, widthBounds );
+				var w = window.maestroLogic.menuWidthFromPointer( ev.clientX - grab, r, rtl, widthBounds );
 				setMenuWidth( w === null ? widthBounds.default : w );
 			}
 			function end( ev ) {
@@ -2753,6 +2892,27 @@
 		var img = li.querySelector( '.wp-menu-image' );
 		if ( ! img ) { return; }
 
+		// Back to the icon the row was rendered with (Reset, or re-picking it):
+		// hand back core's own markup. Only core can draw some icons, such as
+		// the inline SVG that WordPress 7.2 swaps in for many Dashicons, so a
+		// rebuild from the value alone would show the old font glyph instead.
+		var snap = snapshotIcon( li, img );
+		if ( snap && ( icon || 'none' ) === ( snap.icon || 'none' ) ) {
+			restoreIconSnapshot( li, img, snap );
+			return;
+		}
+
+		// #287: an icon registry name. Core prints its SVG inline (below) when
+		// the payload carries it; otherwise paint the picker's data URI for it,
+		// which looks the same, or clear the preview until the reload.
+		var nameSvg = '';
+		if ( window.maestroLogic.isIconName( icon ) ) {
+			nameSvg = coreSvgForName( icon );
+			if ( ! nameSvg ) {
+				icon = registryNameSrcs[ icon ] || 'none';
+			}
+		}
+
 		// #172: an SVG data-URI is painted as a mask in the glyph colour
 		// (maestro-admin-bar.css), the way Replay marks a stored one. Every
 		// other icon form clears the mark, including one Replay put there.
@@ -2760,13 +2920,17 @@
 		li.classList.toggle( 'maestro-mask-icon', masked );
 		if ( masked ) {
 			li.style.setProperty( '--maestro-icon', 'url("' + icon.replace( /"/g, '%22' ) + '")' );
+			li.style.setProperty( '--maestro-icon-size', window.maestroLogic.maskIconSize( icon ) + 'px' );
 		} else {
 			li.style.removeProperty( '--maestro-icon' );
+			li.style.removeProperty( '--maestro-icon-size' );
 		}
 
 		// A URL icon (UpdraftPlus, miniOrange SAML, ...) is printed by core as an
-		// <img> inside the menu image, which would sit on top of any new icon.
-		Array.prototype.forEach.call( img.querySelectorAll( 'img' ), function ( el ) {
+		// <img> inside the menu image, and WordPress 7.2+ prints an inline <svg>
+		// for Dashicons it has replaced and for registry icon names. Either would
+		// sit on top of, or beside, any new icon, so drop both.
+		Array.prototype.forEach.call( img.querySelectorAll( 'img, svg' ), function ( el ) {
 			el.parentNode.removeChild( el );
 		} );
 
@@ -2783,11 +2947,12 @@
 			} );
 		}
 
-		// Drop every dashicons-* token (including dashicons-before) and the svg
-		// marker, so each branch starts from a clean slate. Splitting on
-		// whitespace avoids a regex that also matched dashicons-before.
+		// Drop every dashicons-* token (including dashicons-before), the svg
+		// marker and 7.2's svg-icon marker (its flex layout is only for the
+		// inline <svg> removed above), so each branch starts from a clean slate.
+		// Splitting on whitespace avoids a regex that also matched dashicons-before.
 		var keep = img.className.split( /\s+/ ).filter( function ( c ) {
-			return c && c.indexOf( 'dashicons-' ) !== 0 && c !== 'svg';
+			return c && c.indexOf( 'dashicons-' ) !== 0 && c !== 'svg' && c !== 'svg-icon';
 		} );
 
 		function clearBg() {
@@ -2817,7 +2982,22 @@
 			} );
 		}
 
-		if ( /^dashicons-/.test( icon ) ) {
+		if ( nameSvg ) {
+			// WordPress 7.2+ draws a registry name as inline SVG, the way
+			// menu-header.php prints it.
+			keep.push( 'dashicons-before', 'svg-icon' );
+			img.className = keep.join( ' ' );
+			img.innerHTML = nameSvg;
+			clearBg();
+		} else if ( /^dashicons-/.test( icon ) && coreSvgFor( icon ) ) {
+			// WordPress 7.2+ draws this Dashicon as its registry SVG: mirror
+			// menu-header.php's markup, so Reset after a saved override and a
+			// fresh pick both preview what a reload shows (#287).
+			keep.push( 'dashicons-before', 'svg-icon' );
+			img.className = keep.join( ' ' );
+			img.innerHTML = coreSvgFor( icon );
+			clearBg();
+		} else if ( /^dashicons-/.test( icon ) ) {
 			// Dashicon glyph: font class, no background image.
 			keep.push( 'dashicons-before', icon );
 			img.className = keep.join( ' ' );
@@ -2839,6 +3019,60 @@
 			img.className = keep.join( ' ' );
 			clearBg();
 		}
+	}
+
+	// Record a row's icon markup the first time the preview touches it, before
+	// anything has changed it. Returns null when there is nothing to restore to
+	// (no WeakMap, or a row the model did not seed).
+	function snapshotIcon( li, img ) {
+		if ( ! iconSnapshots ) { return null; }
+		var snap = iconSnapshots.get( img );
+		if ( snap ) { return snap; }
+		var slug = li.getAttribute( 'data-maestro-slug' );
+		if ( ! slug || ! ( slug in renderedIcons ) ) { return null; }
+		var anchor = li.querySelector( 'a' );
+		snap = {
+			icon:      renderedIcons[ slug ],
+			html:      img.innerHTML,
+			className: img.className,
+			style:     img.getAttribute( 'style' ),
+			// Core prints menu-icon-* on both the <li> and its <a>; the preview
+			// strips it for image icons. The mask mark is Replay's (#172).
+			liIconClasses: ( li.className.match( /\bmenu-icon-[\w-]+/g ) || [] ),
+			aIconClasses:  anchor ? ( anchor.className.match( /\bmenu-icon-[\w-]+/g ) || [] ) : [],
+			masked:    li.classList.contains( 'maestro-mask-icon' )
+		};
+		iconSnapshots.set( img, snap );
+		return snap;
+	}
+
+	function restoreIconSnapshot( li, img, snap ) {
+		img.innerHTML = snap.html;
+		img.className = snap.className;
+		if ( null === snap.style ) {
+			img.removeAttribute( 'style' );
+		} else {
+			img.setAttribute( 'style', snap.style );
+		}
+		// svg-painter.js caches the colour it painted; let it re-read the
+		// restored background.
+		if ( window.jQuery ) {
+			Object.keys( window.jQuery.data( img ) ).forEach( function ( key ) {
+				if ( /^wp-?ui-?svg/i.test( key ) ) {
+					window.jQuery.removeData( img, key );
+				}
+			} );
+		}
+		snap.liIconClasses.forEach( function ( c ) { li.classList.add( c ); } );
+		var anchor = li.querySelector( 'a' );
+		if ( anchor ) {
+			snap.aIconClasses.forEach( function ( c ) { anchor.classList.add( c ); } );
+		}
+		// Replay's per-icon class carries --maestro-icon for a stored SVG, so
+		// only the mark and the preview's inline override need resetting.
+		li.classList.toggle( 'maestro-mask-icon', snap.masked );
+		li.style.removeProperty( '--maestro-icon' );
+		li.style.removeProperty( '--maestro-icon-size' );
 	}
 
 	/* ---------- visibility picker ----------------------------------------- */
@@ -3648,10 +3882,12 @@
 		// its top, a dialog above the toolbar grew DOWN past the viewport, and
 		// focusing a control in the overflow then scrolled the page (Phase 27,
 		// measured at 1280x720). Re-anchor on resize so it grows upward instead.
+		// Settings grows the same way when Review file adds its report and
+		// Import button, which then ran under the toolbar and off the screen.
 		// Other popovers keep a fixed place, so filtering icons does not move
 		// the grid under the pointer.
 		var ro;
-		var grows = pop.classList.contains( 'maestro-vis-popover' ) || pop.classList.contains( 'maestro-profiles-popover' );
+		var grows = pop.classList.contains( 'maestro-vis-popover' ) || pop.classList.contains( 'maestro-profiles-popover' ) || pop.classList.contains( 'maestro-settings-popover' );
 		if ( grows && window.ResizeObserver ) {
 			ro = new window.ResizeObserver( function () {
 				if ( ! document.contains( pop ) ) { ro.disconnect(); return; }
@@ -3823,13 +4059,27 @@
 		// movement. `cancel` keeps a mousedown inside a submenu (or on a form
 		// control) from starting a top-level drag, so child reordering is handled
 		// solely by the per-submenu sortable below.
+		var dragFrom = null;
+		var slugsOf  = function () {
+			return topRows().map( function ( r ) { return r.dataset.maestroSlug; } );
+		};
 		$( '#adminmenu' ).sortable( {
 			items:     '> li.maestro-item',
 			cancel:    '.wp-submenu, input, button',
 			distance:  6,
 			axis:      'y',
 			tolerance: 'pointer',
+			start:     function () { dragFrom = slugsOf(); },
 			stop:      function () {
+				// A drop that leaves a separator where core hides it goes back,
+				// as Move and Add separator refuse the same place.
+				if ( dragFrom && hidesASeparator( dragFrom, slugsOf() ) ) {
+					$( '#adminmenu' ).sortable( 'cancel' );
+					dragFrom = null;
+					speak( I.separatorWouldHide, 'assertive' );
+					return;
+				}
+				dragFrom = null;
 				if ( selectedKey && model[ selectedKey ] ) { populatePanel( selectedKey ); }
 				scheduleAutosave();
 			}
@@ -3927,15 +4177,7 @@
 		// The save replaces the whole config, so a separator that is stored but
 		// not rendered (core trimmed it, or the editor could not pair it) must be
 		// carried forward, or it would be erased by an unrelated edit.
-		var carried = window.maestroLogic.carrySeparators( {
-			domOrder:    cfg.top_order,
-			domAdded:    added,
-			storedOrder: ( D.config && D.config.top_order ) || [],
-			storedAdded: ( D.config && D.config.separators ) || [],
-			known:       D.knownSeparators || [],
-			removed:     removedSeparators.concat( droppedSeparators ),
-			prefix:      D.separatorPrefix
-		} );
+		var carried = carriedTopOrder( cfg.top_order, added );
 		cfg.top_order = carried.order;
 
 		// Sparse, like items: the keys appear only when there is something to say.
@@ -3973,11 +4215,12 @@
 
 	function setStatus( state ) {
 		if ( ! statusEl ) { return; }
-		// Preserve the visible text child and its live-region announcements while
-		// the state class supplies the spinner, success or error glyph.
+		// Preserve the visible text child while the state class supplies the
+		// spinner, success or error glyph. Announcements go through speak() only.
 		// Rebuilding className also clears maestro-status-dismissed.
 		statusEl.className = 'maestro-status maestro-status-' + state;
 		if ( statusDismiss ) { statusDismiss.hidden = state !== 'error'; }
+		if ( savedMark ) { savedMark.hidden = ! ( state === 'idle' && hasSaved && lastSaveOk ); }
 		var label = window.maestroLogic.modeStatusLabel( state, I );
 		var textEl = statusEl.querySelector( '.maestro-status-text' );
 		if ( textEl ) { setText( textEl, label ); }
@@ -4048,6 +4291,7 @@
 			return doAutosave(); // captures edits made while the last POST was in flight
 		}
 		lastSaveOk = ok;
+		if ( ok ) { hasSaved = true; }
 		setStatus( ok ? 'saved' : 'error' );
 		inFlight = null;
 		// The "Saved" tile is transient — fade it back to idle so the toolbar

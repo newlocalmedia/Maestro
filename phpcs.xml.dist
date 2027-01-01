@@ -47,4 +47,13 @@
 	     require-dev by the compliance pass. -->
 	<config name="testVersion" value="7.4-"/>
 	<rule ref="PHPCompatibilityWP"/>
+	<!-- Four checks borrowed one by one from WordPress VIP's standard
+	     (automattic/vipwpcs), not the whole ruleset, whose VIP-hosting rules
+	     don't fit a plugin that runs anywhere: exit after a redirect, the right
+	     escaping function for the spot (esc_url() in an href), filters always
+	     return a value, and remote-request timeouts of 3 seconds or less. -->
+	<rule ref="WordPressVIPMinimum.Security.ExitAfterRedirect"/>
+	<rule ref="WordPressVIPMinimum.Security.ProperEscapingFunction"/>
+	<rule ref="WordPressVIPMinimum.Hooks.AlwaysReturnInFilter"/>
+	<rule ref="WordPressVIPMinimum.Performance.RemoteRequestTimeout"/>
 </ruleset>

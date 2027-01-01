@@ -234,6 +234,50 @@ Targets the wp-env **tests** instance at `http://localhost:8889`
 Playwright setup project that every spec depends on — it authenticates once and
 stores the session.
 
+### Directory screenshots
+
+The WordPress.org screenshots in `.wordpress-org/screenshot-*.png` (also used
+in the GitHub README) come from
+[`capture-directory-screenshots.spec.ts`](tests/e2e/specs/capture-directory-screenshots.spec.ts).
+It is skipped in normal runs and CI, so the committed PNGs never change by
+accident. To regenerate them from the current build:
+
+```bash
+npm run screenshots        # MAESTRO_CAPTURE=1; also runs the review captures
+```
+
+Start from a fresh tests site: a leftover `maestro_config` option, custom role
+or extra plugin shows up in the pictures. The spec writes each PNG to both
+`.wordpress-org/` and `tests/e2e/screenshots/directory/` for review, and cleans
+up its own fixture user and visibility group. Keep each numbered capture in
+step with the `== Screenshots ==` captions in `readme.txt` and the README table.
+
+### UX gallery
+
+[`tests/ux-gallery/gallery.spec.ts`](tests/ux-gallery/gallery.spec.ts)
+photographs every editor state at desktop (1440×900), tablet (820×1180), and
+phone (390×844) sizes, for people to review side by side. It is not a test
+suite: a state it cannot reach is still photographed and marked in red on the
+page. It runs against the UX lab in WordPress Playground, not wp-env, so it needs
+no Docker:
+
+```bash
+npx playwright install chromium   # once
+npm run ux:gallery                # builds the plugin, starts the lab, writes ux-gallery/index.html
+```
+
+[`bin/ux-gallery.sh`](bin/ux-gallery.sh) builds the plugin, starts the lab with
+[`playground/ux-lab/blueprint-local.json`](playground/ux-lab/blueprint-local.json) (see [`playground/README.md`](playground/README.md)),
+runs the spec with its own config ([`playwright.ux-gallery.config.ts`](playwright.ux-gallery.config.ts), so
+`npm run test:e2e` never picks it up), and builds the page with
+[`bin/build-ux-gallery.mjs`](bin/build-ux-gallery.mjs). CI's `ux-gallery.yml` publishes the `main` gallery to
+<https://newlocalmedia.github.io/Maestro/>, and attaches it as the `ux-gallery`
+artifact on pull requests that touch the editor.
+
+To add a state, add an entry to `STATES` in the spec: an `id`, a `title`, a
+`note`, the steps that reach it, and `absent` for sizes where it does not exist
+by design (Settings is hidden below 961px).
+
 ### Test isolation and why the suite runs serially
 
 The plugin keeps its entire state in **one** WordPress option (`maestro_config`)

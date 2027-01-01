@@ -1,13 +1,13 @@
 <?php
 /**
  * Plugin Name:       Maestro: The Inline Admin Menu Editor
- * Plugin URI:        https://github.com/dknauss/Maestro/
+ * Plugin URI:        https://github.com/newlocalmedia/Maestro/
  * Description:        In-place editing of the WordPress admin menu — rename items, reorder them, swap top-level icons, and hide items per role. Cosmetic only: hiding declutters, it does not lock access.
- * Version:           1.10.0
+ * Version:           1.11.3
  * Requires at least: 6.4
  * Requires PHP:      7.4
- * Author:            Dan Knauss
- * Author URI:        https://dan.knauss.ca/
+ * Author:            New Local Media
+ * Author URI:        https://newlocalmedia.com/
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       maestro-menu-editor
@@ -20,7 +20,7 @@ namespace Maestro;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'MAESTRO_VERSION', '1.10.0' );
+define( 'MAESTRO_VERSION', '1.11.3' );
 define( 'MAESTRO_FILE', __FILE__ );
 define( 'MAESTRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MAESTRO_URL', plugin_dir_url( __FILE__ ) );
@@ -36,6 +36,7 @@ require_once MAESTRO_DIR . 'includes/class-transfer-rest.php';
 require_once MAESTRO_DIR . 'includes/class-replay.php';
 require_once MAESTRO_DIR . 'includes/class-preview.php';
 require_once MAESTRO_DIR . 'includes/class-rest.php';
+require_once MAESTRO_DIR . 'includes/class-registry-icons.php';
 require_once MAESTRO_DIR . 'includes/class-admin-bar.php';
 require_once MAESTRO_DIR . 'includes/class-assets.php';
 require_once MAESTRO_DIR . 'includes/class-conflict-notice.php';
@@ -179,6 +180,9 @@ function boot() {
 	new Transfer_Rest( $config, $replay );
 	new Admin_Bar();
 	new Conflict_Notice();
-	new Assets( $config, $replay );
+
+	$registry_icons = new Registry_Icons();
+	$registry_icons->hooks();
+	new Assets( $config, $replay, $registry_icons );
 }
 add_action( 'plugins_loaded', __NAMESPACE__ . '\\boot' );

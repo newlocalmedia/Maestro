@@ -600,6 +600,69 @@ function carrySeparators( o ) {
 	return { order: order, added: added };
 }
 
+/**
+ * The separators core would drop from this top-level order on render.
+ *
+ * Mirrors wp-admin/includes/menu.php: a separator straight after another
+ * separator is removed, then a separator left at the very end. A separator
+ * dropped this way stays in the saved config but never shows, so the editor
+ * refuses a move that would create one (it could not be seen or removed).
+ *
+ * @param {string[]} order    Top-level slugs in order.
+ * @param {Object}   isSep    Set of separator slugs ({ slug: true }).
+ * @return {string[]} The slugs core would drop, in order.
+ */
+function separatorsCoreDrops( order, isSep ) {
+	var dropped = [];
+	var kept    = [];
+	var prevSep = false;
+	order.forEach( function ( slug ) {
+		if ( ! isSep[ slug ] ) {
+			prevSep = false;
+			kept.push( slug );
+			return;
+		}
+		if ( prevSep ) {
+			dropped.push( slug );
+			return;
+		}
+		prevSep = true;
+		kept.push( slug );
+	} );
+	if ( kept.length && isSep[ kept[ kept.length - 1 ] ] ) {
+		dropped.push( kept[ kept.length - 1 ] );
+	}
+	return dropped;
+}
+
+/**
+ * The unrendered separators that sit in the same place as this one.
+ *
+ * carrySeparators() keeps a stored separator core trimmed, so a save does
+ * not erase it. When the visible separator beside it is removed, that kept
+ * one would take its place on the next load, and Remove would look like it
+ * did nothing. Removing a separator therefore also removes these: every
+ * separator reached from it, either way, before a rendered row.
+ *
+ * @param {string}   slug     The separator being removed.
+ * @param {string[]} order    The order a save would store (carrySeparators()' order).
+ * @param {Object}   rendered Set of rendered top-level slugs.
+ * @param {Object}   isSep    Set of separator slugs.
+ * @return {string[]} Unrendered separator slugs to remove with it.
+ */
+function separatorsHiddenWith( slug, order, rendered, isSep ) {
+	var at  = order.indexOf( slug );
+	var out = [];
+	if ( at === -1 ) { return out; }
+	[ -1, 1 ].forEach( function ( step ) {
+		for ( var i = at + step; i >= 0 && i < order.length; i += step ) {
+			if ( rendered[ order[ i ] ] ) { break; }
+			if ( isSep[ order[ i ] ] ) { out.push( order[ i ] ); }
+		}
+	} );
+	return out;
+}
+
 /* ---------- admin menu width (Phase 28) -------------------------------- */
 
 /**
@@ -723,6 +786,77 @@ function applySelectAll( set, targets, on, max ) {
 
 /* ---------- dual-export guard ----------------------------------------- */
 
+/**
+ * Whether an icon value is an icon registry name such as `core-admin/pin`
+ * (#287), which WordPress 7.2 draws as inline SVG.
+ *
+ * Mirrors Config::is_icon_name() and core's wp_is_valid_icon_name().
+ *
+ * @param {string} icon Icon value.
+ * @return {boolean}
+ */
+function isIconName( icon ) {
+	return typeof icon === 'string' && icon.length <= 200 &&
+		/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?\/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test( icon );
+}
+
+/**
+ * The pixel box a masked SVG icon is painted in (#172), from its viewBox.
+ *
+ * Mirrors Config::mask_icon_size(): one viewBox unit per pixel for a square
+ * 16-24 unit grid, the scale WordPress 7.2 draws its own 24px admin icons at,
+ * so a registry icon matches core and a 16-unit Bootstrap icon lands at 16px.
+ * Anything else keeps 20px, core's size for a data-URI icon.
+ *
+ * @param {string} icon Icon value.
+ * @return {number} Pixels.
+ */
+function maskIconSize( icon ) {
+	var m = /^data:image\/svg\+xml;base64,([A-Za-z0-9+\/]+=*)$/.exec( String( icon || '' ) );
+	if ( ! m || typeof atob !== 'function' ) {
+		return 20;
+	}
+	var svg;
+	try {
+		svg = atob( m[ 1 ] );
+	} catch ( e ) {
+		return 20;
+	}
+	var vb = /<svg\b[^>]*?\sviewBox\s*=\s*["']\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i.exec( svg );
+	if ( ! vb ) {
+		return 20;
+	}
+	var w = parseFloat( vb[ 3 ] );
+	var h = parseFloat( vb[ 4 ] );
+	if ( Math.abs( w - h ) > 0.001 || w < 16 || w > 24 ) {
+		return 20;
+	}
+	return Math.round( w );
+}
+
+/**
+ * The hint shown under the import report when the on-screen list is cut off.
+ *
+ * The editor lists at most `limit` report rows; the downloaded report has
+ * every row. When the report is longer than the list, this fills the
+ * translated template ("Showing the first %1$d of %2$d entries…") so people
+ * know entries are missing on screen and where to find them. Returns '' when
+ * nothing was cut, so the caller can skip the hint.
+ *
+ * @param {string} template Translated text with %1$d (shown) and %2$d (total).
+ * @param {number} limit    Most rows the on-screen list shows.
+ * @param {number} total    Rows in the full report.
+ * @return {string} The hint, or ''.
+ */
+function transferReportHint( template, limit, total ) {
+	if ( ! template || ! ( total > limit ) ) {
+		return '';
+	}
+	return String( template )
+		.replace( '%1$d', String( limit ) )
+		.replace( '%2$d', String( total ) );
+}
+
 var api = {
 	reorderMove:               reorderMove,
 	diffItem:                  diffItem,
@@ -747,12 +881,17 @@ var api = {
 	buildProfilesPayload:      buildProfilesPayload,
 	carryProfileHides:         carryProfileHides,
 	carrySeparators:           carrySeparators,
+	separatorsCoreDrops:       separatorsCoreDrops,
+	separatorsHiddenWith:      separatorsHiddenWith,
 	clampMenuWidth:            clampMenuWidth,
 	menuWidthCss:              menuWidthCss,
 	menuWidthFromPointer:      menuWidthFromPointer,
 	selectAllRoleTargets:      selectAllRoleTargets,
 	selectAllState:            selectAllState,
 	applySelectAll:            applySelectAll,
+	maskIconSize:              maskIconSize,
+	isIconName:                isIconName,
+	transferReportHint:        transferReportHint,
 };
 
 if ( typeof module !== 'undefined' && module.exports ) {
@@ -761,4 +900,6 @@ if ( typeof module !== 'undefined' && module.exports ) {
 
 if ( typeof window !== 'undefined' ) {
 	window.maestroLogic = api;
+	// This file's release; see maestro-build-check.js. Kept in sync by bin/prep-release.sh.
+	window.maestroLogicBuild = '1.11.3';
 }

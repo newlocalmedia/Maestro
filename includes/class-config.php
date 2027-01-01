@@ -171,6 +171,22 @@ class Config {
 	const MAX_DATA_URI_BYTES = 131072;
 
 	/**
+	 * Pixel size of a masked SVG icon whose grid mask_icon_size() can't scale:
+	 * core's own size for a data-URI menu icon.
+	 *
+	 * @var int
+	 */
+	const DEFAULT_MASK_ICON_SIZE = 20;
+
+	/**
+	 * The stroke bin/generate-bootstrap-icons.mjs adds to Bootstrap outline
+	 * icons (OUTLINE_STROKE there). Keep the two identical.
+	 *
+	 * @var string
+	 */
+	const BOOTSTRAP_OUTLINE_STROKE = 'stroke="#a7aaad" stroke-width="0.5" stroke-linejoin="round"';
+
+	/**
 	 * Maximum byte length of a 'url'-form icon (http(s)/protocol-relative/
 	 * root-relative image URL). 2 KB is above the practical browser URL limit,
 	 * so it never rejects a real image URL while bounding a hostile multi-KB
@@ -179,6 +195,14 @@ class Config {
 	 * @var int
 	 */
 	const MAX_ICON_URL_BYTES = 2048;
+
+	/**
+	 * Longest icon registry name stored (`collection/icon`, #287). Core sets
+	 * no limit; real names are a few dozen bytes.
+	 *
+	 * @var int
+	 */
+	const MAX_ICON_NAME_BYTES = 200;
 
 	/**
 	 * Aggregate ceiling on the serialized size of a stored config (1 MB).
@@ -278,9 +302,66 @@ class Config {
 	public function get() {
 		if ( null === $this->cache ) {
 			$stored      = get_option( MAESTRO_OPTION, array() );
-			$this->cache = is_array( $stored ) ? $stored : array();
+			$this->cache = is_array( $stored ) ? self::upgrade_icons( $stored ) : array();
 		}
 		return $this->cache;
+	}
+
+	/**
+	 * Bring stored icons up to the current bundled form, on read.
+	 *
+	 * Self-healing like the schema migration: nothing is written until the
+	 * next save, which stores the upgraded value. See upgrade_bootstrap_icon().
+	 *
+	 * @param array $config Stored config.
+	 * @return array
+	 */
+	private static function upgrade_icons( array $config ) {
+		if ( empty( $config['items'] ) || ! is_array( $config['items'] ) ) {
+			return $config;
+		}
+		foreach ( $config['items'] as $slug => $item ) {
+			if ( is_array( $item ) && isset( $item['icon'] ) && is_string( $item['icon'] ) ) {
+				$config['items'][ $slug ]['icon'] = self::upgrade_bootstrap_icon( $item['icon'] );
+			}
+		}
+		return $config;
+	}
+
+	/**
+	 * A Bootstrap outline icon as stored before 1.11.2, with the stroke the
+	 * current set adds; any other icon unchanged.
+	 *
+	 * The generator now strokes outline icons so their 1-unit lines match the
+	 * 1.5px lines of WordPress 7.2's own menu icons (bin/generate-bootstrap-
+	 * icons.mjs, OUTLINE_STROKE). An icon saved earlier still carries the old
+	 * data-URI, which the picker would no longer recognise as a Bootstrap
+	 * icon. includes/icons-bootstrap-legacy.php lists those old data-URIs by
+	 * hash, and the stroke goes in exactly as the generator adds it.
+	 *
+	 * @param string $icon Stored icon value.
+	 * @return string
+	 */
+	public static function upgrade_bootstrap_icon( $icon ) {
+		static $legacy = null;
+
+		$icon   = (string) $icon;
+		$prefix = 'data:image/svg+xml;base64,';
+		if ( 0 !== strpos( $icon, $prefix ) || strlen( $icon ) > self::MAX_DATA_URI_BYTES ) {
+			return $icon;
+		}
+		if ( null === $legacy ) {
+			$legacy = require __DIR__ . '/icons-bootstrap-legacy.php';
+		}
+		if ( ! isset( $legacy[ md5( $icon ) ] ) ) {
+			return $icon;
+		}
+		$svg = base64_decode( substr( $icon, strlen( $prefix ) ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Upgrading a bundled icon's data-URI.
+		if ( false === $svg || 0 !== strpos( $svg, '<svg ' ) ) {
+			return $icon;
+		}
+		$svg = '<svg ' . self::BOOTSTRAP_OUTLINE_STROKE . ' ' . substr( $svg, 5 );
+		return $prefix . base64_encode( $svg ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Re-encoding the upgraded data-URI.
 	}
 
 	/**
@@ -1353,9 +1434,17 @@ class Config {
 	 *   - 'url'      : an http(s), protocol-relative, or root-relative image URL.
 	 *                  Whitespace/quote/angle chars are rejected to forbid CSS or
 	 *                  attribute break-out before esc_url_raw() ever runs.
+	 *   - 'name'     : an icon registry name such as `core-admin/pin` (#287).
+	 *                  WordPress 7.2's menu-header.php prints the registered
+	 *                  icon as inline SVG. Same pattern as core's
+	 *                  wp_is_valid_icon_name(); Replay falls back on older
+	 *                  WordPress (Registry_Icons::resolve_name()).
+	 *
+	 * A name is checked before a URL: `core/pin` has no leading slash, so it
+	 * never matched the url form, and that stays true.
 	 *
 	 * @param string $icon Candidate icon value.
-	 * @return string One of 'dashicon'|'none'|'data'|'url', or '' if rejected.
+	 * @return string One of 'dashicon'|'none'|'data'|'url'|'name', or '' if rejected.
 	 */
 	public static function icon_form( $icon ) {
 		$icon = (string) $icon;
@@ -1375,7 +1464,57 @@ class Config {
 		if ( preg_match( '#^(?:https?://|//|/)[^\s"\'<>]+$#', $icon ) ) {
 			return 'url';
 		}
+		if ( strlen( $icon ) <= self::MAX_ICON_NAME_BYTES && self::is_icon_name( $icon ) ) {
+			return 'name';
+		}
 		return '';
+	}
+
+	/**
+	 * Whether a value is a namespaced icon registry name, `collection/icon`.
+	 *
+	 * Mirrors wp_is_valid_icon_name() (WordPress 7.2), which this plugin
+	 * cannot call on older versions: lowercase letters, digits, `_` and `-`,
+	 * neither part starting or ending with `_` or `-`.
+	 *
+	 * @param string $icon Candidate icon value.
+	 * @return bool
+	 */
+	public static function is_icon_name( $icon ) {
+		return (bool) preg_match( '#^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$#D', (string) $icon );
+	}
+
+	/**
+	 * The pixel box a masked SVG icon is painted in (#172), from its viewBox.
+	 *
+	 * WordPress 7.2 draws its own admin menu icons as 24px SVGs on a 24-unit
+	 * grid, so one viewBox unit is one pixel. A square grid from 16 to 24
+	 * units gets the same scale: a registry icon (24 units) matches core's
+	 * own rendering exactly, and a Bootstrap icon (16 units, art edge to
+	 * edge) lands at 16px, the footprint of core's art and of a Dashicon,
+	 * instead of looking a size too big. Anything else, including a
+	 * non-square or larger grid, keeps 20px, core's size for a data-URI icon.
+	 *
+	 * Mirrored by maskIconSize() in assets/maestro-logic.js.
+	 *
+	 * @param string $icon Icon value.
+	 * @return int Pixels.
+	 */
+	public static function mask_icon_size( $icon ) {
+		$icon = (string) $icon;
+		if ( ! preg_match( '#^data:image/svg\+xml;base64,([A-Za-z0-9+/]+=*)$#', $icon, $m ) ) {
+			return self::DEFAULT_MASK_ICON_SIZE;
+		}
+		$svg = base64_decode( $m[1], true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Reading the viewBox of a stored data-URI icon.
+		if ( false === $svg || ! preg_match( '#<svg\b[^>]*?\sviewBox\s*=\s*["\']\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["\']#i', $svg, $vb ) ) {
+			return self::DEFAULT_MASK_ICON_SIZE;
+		}
+		$w = (float) $vb[3];
+		$h = (float) $vb[4];
+		if ( abs( $w - $h ) > 0.001 || $w < 16 || $w > 24 ) {
+			return self::DEFAULT_MASK_ICON_SIZE;
+		}
+		return (int) round( $w );
 	}
 
 	/**
@@ -1401,6 +1540,8 @@ class Config {
 					return ''; // Over-limit: a truncated base64 string is corrupt — drop the icon.
 				}
 				return $icon; // Format-validated above; safe as a background-image source.
+			case 'name':
+				return $icon; // Pattern-validated above: [a-z0-9_-] and one slash.
 			case 'url':
 				if ( strlen( $icon ) > self::MAX_ICON_URL_BYTES ) {
 					return ''; // Over-limit: a real image URL is far shorter — reject the hostile string.

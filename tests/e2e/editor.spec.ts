@@ -252,8 +252,10 @@ test.describe( 'Admin Menu Maestro — editor', () => {
 
 		// Preview keeps core's .svg sizing class and paints the SVG as a mask on
 		// the glyph slot (#172), so it takes the menu's icon colour.
+		// (The class match is exact: WordPress 7.2 gives its own SVG-drawn icons
+		// an `svg-icon` class, which a `\bsvg\b` match would also accept.)
 		const img = page.locator( '#menu-posts .wp-menu-image' );
-		await expect( img ).toHaveClass( /\bsvg\b/ );
+		await expect( img ).toHaveClass( /(^|\s)svg(\s|$)/ );
 
 		// Regression: the icon must actually PAINT, not merely carry the class.
 		// Core's `menu-icon-* div.wp-menu-image:before { content: ... }` used to
@@ -267,13 +269,23 @@ test.describe( 'Admin Menu Maestro — editor', () => {
 		await expect( page.locator( '#menu-posts' ) ).not.toHaveClass( /menu-icon-/ );
 		await expect( page.locator( '#menu-posts' ) ).toHaveClass( /\bmaestro-mask-icon\b/ );
 
+		// A 16-unit Bootstrap icon paints at 16px, one unit per pixel like
+		// core's 24px SVGs, not a size too big beside them; still centred in
+		// the 34px row.
+		const boxOf = () => img.evaluate( el => {
+			const before = getComputedStyle( el, '::before' );
+			return [ before.width, before.height, before.paddingTop, before.paddingBottom ].join( ' ' );
+		} );
+		await expect.poll( boxOf ).toBe( '16px 16px 9px 9px' );
+
 		// Persistence: core re-renders the data-URI icon after reload, and
 		// Replay marks the row so the mask, not the grey background, shows.
 		await page.goto( '/wp-admin/index.php?maestro_edit=1' );
-		await expect( img ).toHaveClass( /\bsvg\b/ );
+		await expect( img ).toHaveClass( /(^|\s)svg(\s|$)/ );
 		await expect( img ).toHaveAttribute( 'style', /data:image\/svg\+xml;base64,/ );
 		await expect( page.locator( '#menu-posts' ) ).toHaveClass( /\bmaestro-mask-icon\b/ );
 		await expect.poll( maskOf ).toMatch( /^url\("?data:image\/svg\+xml;base64,/ );
+		await expect.poll( boxOf ).toBe( '16px 16px 9px 9px' );
 		expect( await img.evaluate( el => getComputedStyle( el ).backgroundImage ) ).toBe( 'none' );
 		await expect( page.locator( '#menu-posts' ) ).not.toHaveClass( /menu-icon-/ );
 
@@ -296,7 +308,78 @@ test.describe( 'Admin Menu Maestro — editor', () => {
 		// Clean up.
 		page.once( 'dialog', d => d.accept() );
 		await page.locator( '.maestro-reset-all' ).click();
-		await expect( page.locator( '#menu-posts .wp-menu-image' ) ).not.toHaveClass( /\bsvg\b/ );
+		await expect( page.locator( '#menu-posts .wp-menu-image' ) ).not.toHaveClass( /(^|\s)svg(\s|$)/ );
+	} );
+
+	test( 'a WordPress registry icon (7.1+) saves, masks and reopens on its tab', async ( { page } ) => {
+		await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+		await page.locator( '#menu-posts > a.menu-top' ).click();
+		await page.locator( '.maestro-toolbar .maestro-panel .maestro-icon-btn' ).click();
+
+		const picker = page.locator( '.maestro-icon-popover' );
+		const wpPanel = picker.locator( '#maestro-panel-registry' );
+
+		// The list comes from Maestro's /icons route, which needs the REST nonce.
+		const listResp = page.waitForResponse( r => r.url().includes( 'maestro/v1/icons' ) || r.url().includes( 'maestro%2Fv1%2Ficons' ) );
+		await picker.getByRole( 'tab', { name: 'WordPress' } ).click();
+		expect( ( await listResp ).status() ).toBe( 200 );
+		await expect
+			.poll( () => wpPanel.locator( '.maestro-icon-cell' ).count() )
+			.toBeGreaterThanOrEqual( 80 );
+
+		// Search reaches the registry's labels.
+		await picker.locator( '.maestro-icon-search' ).fill( 'store' );
+		await expect( wpPanel.locator( '.maestro-icon-cell:visible' ) ).toHaveCount( 1 );
+
+		const saveResp = page.waitForResponse(
+			r => POST_SAVE( r.url() ) && r.request().method() === 'POST' && r.ok()
+		);
+		await wpPanel.getByRole( 'button', { name: 'Store', exact: true } ).click();
+		const icon = ( await saveResp ).request().postDataJSON()?.config?.items?.[ 'edit.php' ]?.icon as string;
+		const img = page.locator( '#menu-posts .wp-menu-image' );
+		if ( /^[a-z0-9-]+\/[a-z0-9-]+$/.test( icon ) ) {
+			// WordPress 7.2+: a core icon is saved by name and core draws it
+			// inline after a reload, like its own menu icons (#287).
+			expect( icon ).toMatch( /^core(-admin)?\/[a-z0-9-]+$/ );
+			await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+			await expect( img ).toHaveClass( /\bsvg-icon\b/ );
+			await expect( img.locator( 'svg' ) ).toHaveCount( 1 );
+			await expect( page.locator( '#menu-posts' ) ).not.toHaveClass( /\bmaestro-mask-icon\b/ );
+		} else {
+			expect( icon ).toMatch( /^data:image\/svg\+xml;base64,/ );
+
+			// 7.1: after reload it renders through the #172 mask path, like Bootstrap.
+			await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+			await expect( page.locator( '#menu-posts' ) ).toHaveClass( /\bmaestro-mask-icon\b/ );
+			await expect
+				.poll( () => img.evaluate( el => {
+					const before = getComputedStyle( el, '::before' );
+					return before.maskImage || before.webkitMaskImage;
+				} ) )
+				.toMatch( /^url\("?data:image\/svg\+xml;base64,/ );
+
+			// A 24-unit registry icon paints at 24px, the size WordPress 7.2 draws
+			// its own admin SVGs at, centred in the 34px row.
+			await expect
+				.poll( () => img.evaluate( el => {
+					const before = getComputedStyle( el, '::before' );
+					return [ before.width, before.height, before.paddingTop, before.paddingBottom ].join( ' ' );
+				} ) )
+				.toBe( '24px 24px 5px 5px' );
+		}
+
+		// The server matched the stored icon to the registry: the picker reopens
+		// on the WordPress tab with it marked current.
+		await page.locator( '#menu-posts > a.menu-top' ).click();
+		await page.locator( '.maestro-toolbar .maestro-panel .maestro-icon-btn' ).click();
+		const reopened = page.locator( '.maestro-icon-popover' );
+		await expect( reopened.getByRole( 'tab', { name: 'WordPress' } ) ).toHaveAttribute( 'aria-selected', 'true' );
+		await expect( reopened.locator( '#maestro-panel-registry .maestro-icon-cell.is-current' ) ).toHaveCount( 1 );
+		await page.keyboard.press( 'Escape' );
+
+		page.once( 'dialog', d => d.accept() );
+		await page.locator( '.maestro-reset-all' ).click();
+		await expect( img ).not.toHaveClass( /(^|\s)svg(\s|$)/ );
 	} );
 
 	test( 'a failed Bootstrap download can be retried without a stale error', async ( { page } ) => {
@@ -597,7 +680,9 @@ test.describe( 'Phase 7 — ICON-01 solid grid scanability and side-by-side scre
 			return {
 				w: Math.round( r.width ),
 				h: Math.round( r.height ),
-				colour: glyph.classList.contains( 'dashicons' ) ? style.color : style.backgroundColor,
+				// A font glyph and 7.2's inline SVG (fill: currentColor) take the
+				// text colour; a mask paints its background colour.
+				colour: glyph.classList.contains( 'maestro-icon-mask' ) ? style.backgroundColor : style.color,
 			};
 		} );
 		const bootstrapCell = await cellBox( 'maestro-panel-bootstrap' );
@@ -818,6 +903,47 @@ test.describe( 'UX-03/UX-09 — mode named by the admin-bar toggle; transient sa
 			( el ) => getComputedStyle( el, '::before' ).content
 		);
 		expect( idleContent ).toBe( 'none' );
+	} );
+
+	test( 'a check stays in the toolbar after the Saved bubble fades, and only after a save', async ( { page } ) => {
+		await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+		const mark = page.locator( '.maestro-toolbar .maestro-saved-mark' );
+		await expect( mark ).toBeHidden(); // nothing has been saved yet
+
+		await page.locator( '#menu-posts > a.menu-top' ).click();
+		const saved = page.waitForResponse( r => POST_SAVE( r.url() ) && r.request().method() === 'POST' && r.ok() );
+		await page.locator( '.maestro-panel .maestro-move-down' ).click();
+		await saved;
+		await expect( page.locator( '.maestro-toolbar .maestro-status-saved' ) ).toBeVisible();
+		// The bubble fades after 2s; the check takes over and stays.
+		await expect( page.locator( '.maestro-toolbar .maestro-status-idle' ) ).toHaveCount( 1, { timeout: 5000 } );
+		await expect( mark ).toBeVisible();
+		await expect( mark ).toHaveAttribute( 'title', 'All changes saved' );
+		await expect( mark ).toHaveAccessibleName( 'All changes saved' );
+
+		// The next change hides it until that save lands.
+		await page.locator( '.maestro-panel .maestro-move-up' ).click();
+		await expect( mark ).toBeHidden();
+
+		page.once( 'dialog', d => d.accept() );
+		await page.locator( '.maestro-reset-all' ).click();
+	} );
+
+	test( 'a save is announced once, through wp.a11y, not also by a live region', async ( { page } ) => {
+		await page.goto( '/wp-admin/index.php?maestro_edit=1' );
+		const status = page.locator( '.maestro-toolbar .maestro-status' );
+		// Two channels made VoiceOver say "Saved" twice (v1.11 Phase 35).
+		await expect( status ).not.toHaveAttribute( 'role', /./ );
+		await expect( status ).not.toHaveAttribute( 'aria-live', /./ );
+
+		await page.locator( '#menu-posts > a.menu-top' ).click();
+		const saved = page.waitForResponse( r => POST_SAVE( r.url() ) && r.request().method() === 'POST' && r.ok() );
+		await page.locator( '.maestro-panel .maestro-move-down' ).click();
+		await saved;
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Saved' );
+
+		page.once( 'dialog', d => d.accept() );
+		await page.locator( '.maestro-reset-all' ).click();
 	} );
 
 } );

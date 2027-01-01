@@ -76,6 +76,9 @@ class IconValidationTest extends TestCase {
 			'data svg base64'    => array( 'data:image/svg+xml;base64,PHN2Zy8+', 'data' ),
 			'data png base64'    => array( 'data:image/png;base64,iVBORw0KGgo=', 'data' ),
 			'data webp base64'   => array( 'data:image/webp;base64,UklGRg==', 'data' ),
+			'registry name'      => array( 'core-admin/pin', 'name' ),
+			'core name'          => array( 'core/arrow-down', 'name' ),
+			'plugin name'        => array( 'my_plugin/icon-2', 'name' ),
 
 			// Rejected — return ''.
 			'empty'              => array( '', '' ),
@@ -89,6 +92,81 @@ class IconValidationTest extends TestCase {
 			'url with quote'     => array( '/x".png', '' ),
 			'url with angle'     => array( '/x<b>.png', '' ),
 			'markup'             => array( '<script>alert(1)</script>', '' ),
+			'name uppercase'     => array( 'core/Pin', '' ),
+			'name no collection' => array( '/pin', 'url' ), // Root-relative URL, as before.
+			'name trailing dash' => array( 'core/pin-', '' ),
+			'name leading dash'  => array( '-core/pin', '' ),
+			'name two slashes'   => array( 'core/admin/pin', '' ),
+			'name empty icon'    => array( 'core/', '' ),
+			'name dot'           => array( 'core/pin.svg', '' ),
+			'name traversal'     => array( '../core/pin', '' ),
+			'name newline'       => array( "core/pin\n", '' ),
+			'name too long'      => array( 'core/' . str_repeat( 'a', 200 ), '' ),
 		);
+	}
+	public function test_is_icon_name_matches_core_pattern() {
+		$this->assertTrue( Config::is_icon_name( 'core-admin/pin' ) );
+		$this->assertTrue( Config::is_icon_name( 'a/b' ) );
+		$this->assertFalse( Config::is_icon_name( 'dashicons-admin-post' ) );
+		$this->assertFalse( Config::is_icon_name( 'core_/pin' ) );
+		$this->assertFalse( Config::is_icon_name( 'core/pin_' ) );
+	}
+
+	/* ---- mask_icon_size() : one viewBox unit per pixel, 16-24 ------------- */
+
+	/**
+	 * @dataProvider mask_sizes
+	 */
+	public function test_mask_icon_size_follows_the_viewbox( $svg, $expected ) {
+		$this->assertSame( $expected, Config::mask_icon_size( 'data:image/svg+xml;base64,' . base64_encode( $svg ) ) );
+	}
+
+	public function mask_sizes() {
+		return array(
+			'core 24-unit grid'      => array( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M0 0"/></svg>', 24 ),
+			'bootstrap 16-unit grid' => array( '<svg xmlns="http://www.w3.org/2000/svg" fill="#a7aaad" viewBox="0 0 16 16"><path d="M0 0"/></svg>', 16 ),
+			'dashicons 20-unit grid' => array( '<svg viewBox="0 0 20 20"></svg>', 20 ),
+			'padded grid, commas'    => array( '<svg viewBox="-4,-4,24,24"></svg>', 24 ),
+			'font awesome 512 grid'  => array( '<svg viewBox="0 0 512 512"></svg>', 20 ),
+			'non-square grid'        => array( '<svg viewBox="0 0 24 16"></svg>', 20 ),
+			'no viewBox'             => array( '<svg width="24" height="24"></svg>', 20 ),
+			'too small'              => array( '<svg viewBox="0 0 12 12"></svg>', 20 ),
+		);
+	}
+
+	public function test_mask_icon_size_defaults_for_other_forms() {
+		$this->assertSame( 20, Config::mask_icon_size( 'dashicons-admin-post' ) );
+		$this->assertSame( 20, Config::mask_icon_size( 'data:image/png;base64,iVBORw0KGgo=' ) );
+		$this->assertSame( 20, Config::mask_icon_size( 'data:image/svg+xml;base64,!!!' ) );
+		$this->assertSame( 20, Config::mask_icon_size( '' ) );
+	}
+	/* ---- upgrade_bootstrap_icon() : pre-1.11.2 outline icons gain a stroke -- */
+
+	public function test_every_legacy_outline_icon_upgrades_to_the_bundled_one() {
+		$file  = json_decode( (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/icons-bootstrap.json' ), true );
+		$srcs  = array_column( $file['icons'], 'src' );
+		$count = 0;
+		foreach ( $srcs as $src ) {
+			$svg = base64_decode( substr( $src, strlen( 'data:image/svg+xml;base64,' ) ) );
+			if ( false === strpos( $svg, Config::BOOTSTRAP_OUTLINE_STROKE ) ) {
+				// A solid icon: never touched.
+				$this->assertSame( $src, Config::upgrade_bootstrap_icon( $src ) );
+				continue;
+			}
+			// Its pre-1.11.2 form, without the stroke, upgrades to exactly the bundled value.
+			$legacy = 'data:image/svg+xml;base64,' . base64_encode( str_replace( Config::BOOTSTRAP_OUTLINE_STROKE . ' ', '', $svg ) );
+			$this->assertSame( $src, Config::upgrade_bootstrap_icon( $legacy ) );
+			// And the current value is stable.
+			$this->assertSame( $src, Config::upgrade_bootstrap_icon( $src ) );
+			++$count;
+		}
+		$this->assertSame( 194, $count );
+	}
+
+	public function test_upgrade_leaves_other_icons_alone() {
+		$this->assertSame( 'dashicons-admin-post', Config::upgrade_bootstrap_icon( 'dashicons-admin-post' ) );
+		$this->assertSame( '', Config::upgrade_bootstrap_icon( '' ) );
+		$other = 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>' );
+		$this->assertSame( $other, Config::upgrade_bootstrap_icon( $other ) );
 	}
 }

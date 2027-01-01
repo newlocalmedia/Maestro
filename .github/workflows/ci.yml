@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.0', '8.1', '8.2', '8.3']
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
       - uses: actions/checkout@v7
 
@@ -119,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.3'] # supported floor + current
+        php: ['7.4', '8.3', '8.5'] # supported floor + 8.3 (a required check) + newest
     steps:
       - uses: actions/checkout@v7
 
@@ -262,6 +262,77 @@ jobs:
         if: always()
         run: npm run env:stop
 
+  wp-next:
+    # Not a required check, on purpose: it runs against WordPress trunk
+    # (WordPress/WordPress#master, 7.3 alpha since 7.2.0 shipped on
+    # December 8, 2026), which moves under us. It runs the whole suite --
+    # integration (single site and multisite) and every E2E spec -- so the
+    # next "Tested up to" bump rests on full coverage. The required job above
+    # runs the same suite on the WordPress release pinned in .wp-env.json.
+    name: Full suite (WordPress next)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Point wp-env at WordPress trunk
+        run: |
+          echo '{ "core": "WordPress/WordPress#master" }' > .wp-env.override.json
+          echo "### WordPress under test: \`WordPress/WordPress#master\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: npm
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Start wp-env (Docker)
+        run: npm run env:start
+
+      - name: Report WordPress version
+        run: npx wp-env run tests-cli wp core version >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Integration tests (PHPUnit in wp-env)
+        run: npm run test:php
+
+      - name: Integration tests (multisite)
+        run: npm run test:php:multisite
+
+      - name: Install Playwright Chromium
+        timeout-minutes: 20
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E tests (Playwright)
+        run: npm run test:e2e
+
+      - name: Upload Playwright artefacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-artefacts-wp-next
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop wp-env
+        if: always()
+        run: npm run env:stop
+
   package-check:
     name: Runtime package + Plugin Check
     runs-on: ubuntu-latest
@@ -301,3 +372,24 @@ jobs:
       - name: Stop wp-env
         if: always()
         run: npm run env:stop
+
+  changeset:
+    name: Changeset
+    # Dependabot's updates release nothing on their own, so they skip this
+    # check. If one updates something Maestro ships, add a changeset to it.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # Every other pull request says what it releases, or adds an empty changeset.
+      - name: Require a changeset
+        run: bin/changeset status --since "origin/${{ github.base_ref }}"
