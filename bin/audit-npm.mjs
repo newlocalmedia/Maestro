@@ -30,13 +30,17 @@
  *   the override once @wordpress/env moves past rimraf 5. Raised to ^14.0.7
  *   on 2026-12-02 for GHSA-qxr8-q827-836c (glob 13.0.5-14.0.5) and the
  *   minimatch 11.0.10 fixes (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4,
- *   GHSA-hqmv-qgp3-jx75).
+ *   GHSA-hqmv-qgp3-jx75). Raised to ^15.0.19 on 2027-01-01 for
+ *   GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, GHSA-ph72-6qx5-m2gq and
+ *   GHSA-w4g8-mp59-hhc3 (glob up to 15.0.13). Glob 15 still has both imports.
  * - GHSA-37g9-w4hg-h9qr (ws 8.0.0-8.22.2), via @wordpress/env >
  *   @wp-playground/cli > @php-wasm/node and @php-wasm/xdebug-bridge, which
  *   pin ws 8.21.0 exactly: closed 2026-12-02 by overriding ws to ^8.23.1,
  *   a same-major patch line. Drop the override once @php-wasm moves past
  *   8.22.2. The same day, a lockfile refresh closed GHSA-ghv9-86vm-4v8m
  *   (cross-spawn) and GHSA-7cfw-w2rf-f3jc (fast-xml-parser) with no override.
+ *   Raised to ^8.23.4 on 2027-01-01 for GHSA-rx28-c24h-x234,
+ *   GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
  * - GHSA-cw2g-2vwq-88w6, GHSA-96wc-2m84-2cj7 and GHSA-9qw7-j9xw-fv9c
  *   (isomorphic-git <= 1.38.5), via @wordpress/env > @wp-playground/cli >
  *   @wp-playground/storage, which pins 1.37.6: closed 2026-11-09 by overriding
