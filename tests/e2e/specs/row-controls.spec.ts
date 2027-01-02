@@ -483,6 +483,25 @@ test.describe( 'selected-row controls, phone', () => {
 		await checkIconTouchTarget( page );
 	} );
 
+	test( 'without the flag, selecting a row or separator does not change its layout', async ( { page } ) => {
+		await openEditor( page, '/wp-admin/index.php?maestro_edit=1&maestro_rows=0' );
+		const layout = ( selector: string ) => page.locator( selector ).first().evaluate( li => {
+			const name = li.querySelector( '.wp-menu-name' );
+			return {
+				height: li.getBoundingClientRect().height,
+				link: li.querySelector( 'a' )?.getBoundingClientRect().height,
+				label: name && getComputedStyle( name ).paddingInlineStart,
+			};
+		} );
+		for ( const selector of [ '#menu-media', '#adminmenu > li.maestro-separator' ] ) {
+			const before = await layout( selector );
+			const row = page.locator( selector ).first();
+			await ( selector === '#menu-media' ? row.locator( '> a' ) : row ).tap();
+			await expect( row ).toHaveClass( /maestro-selected/ );
+			expect( await layout( selector ) ).toEqual( before );
+		}
+	} );
+
 	test( 'targets are 44px, live inside #adminmenuwrap, and leave the menu open', async ( { page } ) => {
 		await openEditor( page );
 		await posts( page ).locator( '> a' ).tap();

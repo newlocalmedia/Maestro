@@ -1606,7 +1606,9 @@ body.maestro-editing #adminmenu li.menu-top .wp-submenu {
 .maestro-toolbar .maestro-panel-row-more .maestro-add-separator {
 	display: none !important;
 }
-.maestro-editing #adminmenu li.maestro-selected {
+/* Every rule on .maestro-selected here needs .maestro-row-controls too: the
+ * shipped toolbar flow marks its selected row with the same class. */
+body.maestro-row-controls.maestro-editing #adminmenu li.maestro-selected {
 	position: relative;
 }
 .maestro-editing #adminmenu .maestro-row-strip {
@@ -1624,11 +1626,11 @@ body.maestro-editing #adminmenu li.menu-top .wp-submenu {
 }
 /* A selected separator grows to hold its strip; its dashed rule stays where
  * the slim row drew it. */
-.maestro-editing #adminmenu li.maestro-separator.maestro-selected {
+body.maestro-row-controls.maestro-editing #adminmenu li.maestro-separator.maestro-selected {
 	height: auto !important;
 	padding-top: 14px !important;
 }
-.maestro-editing #adminmenu li.maestro-separator.maestro-selected .separator {
+body.maestro-row-controls.maestro-editing #adminmenu li.maestro-separator.maestro-selected .separator {
 	top: 7px;
 }
 /* The More menu opens over the page beside the menu (openRowMenu() picks the
@@ -1777,11 +1779,11 @@ body.maestro-editing #adminmenu li.menu-top .wp-submenu {
 	/* Keep the real 44px icon button inside its row and clear of the label.
 	 * An expanded pseudo-element was smaller than 44px and clipped at the
 	 * viewport edge. placeRowControls() sizes the button itself instead. */
-	.maestro-editing #adminmenu li.maestro-selected > a.menu-top {
+	body.maestro-row-controls.maestro-editing #adminmenu li.maestro-selected > a.menu-top {
 		box-sizing: border-box;
 		min-height: 44px;
 	}
-	.maestro-editing #adminmenu li.maestro-selected > a.menu-top .wp-menu-name {
+	body.maestro-row-controls.maestro-editing #adminmenu li.maestro-selected > a.menu-top .wp-menu-name {
 		padding-inline-start: 44px;
 	}
 }
